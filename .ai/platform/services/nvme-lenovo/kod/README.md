@@ -11,6 +11,8 @@ Komponent hosta `pve` ([HOM-2082](https://linear.app/pawel-linkshell-homelab/iss
 
 Znaczniki czasu w pliku są w UTC. Plik jest stale otwarty: przed ręcznym odmontowaniem `/mnt/crucial` trzeba zatrzymać `slad-kernela.service`.
 
+Błędy jądra i NVMe czyta agent, bez właściciela: `ssh pve-op kernel-errors --since <czas UTC>Z` ([HOM-2247](https://linear.app/pawel-linkshell-homelab/issue/HOM-2247)). Wynik obejmuje dziennik i kopię na USB, z przerwami w zapisie.
+
 Sprawdzenie na hoście (root):
 
 ```bash

@@ -69,11 +69,17 @@ def commit(sha, msg, bot=True):
     return {"sha": sha, "author": {"login": who}, "commit": {"message": msg, "author": {"name": who}}}
 
 
+def tree(paths, truncated=False):
+    return {"truncated": truncated, "tree": [{"path": p, "type": "blob"} for p in paths]}
+
+
 class FakeGH:
     """main history (newest first) + files per commit; records POSTs."""
 
     def __init__(self, history, files):
         self.history, self.files, self.posts = history, files, []
+        self.tree = tree([f"deploy/{s}/x" for s in r.SCALENIA | r.KOMPONENTY | set(r.RECZNE)]
+                         + [f for fs in files.values() for f in fs])
 
     def __call__(self, path, method="GET", fields=None):
         if method != "GET":
@@ -89,6 +95,10 @@ class FakeGH:
                     "parents": [{"sha": "parent"}]}
         if path.startswith(f"repos/{r.REPO}/contents/"):
             return {"sha": "blob", "content": "eA=="}
+        if path.startswith(f"repos/{r.REPO}/git/trees/"):
+            if isinstance(self.tree, Exception):
+                raise self.tree
+            return self.tree
         raise AssertionError(path)
 
     def comments(self):
@@ -109,8 +119,9 @@ class Pass(unittest.TestCase):
         r.save(s)
 
     def go(self, history, files, wdroz=(0, "ok"), now=DAY, linear_open=True, clock=None, drift=None,
-           grafana=False):
+           grafana=False, main=None):
         fake = FakeGH(history, files)
+        fake.tree = fake.tree if main is None else main
         calls = []
         self.drift_calls = []
 
@@ -131,6 +142,7 @@ class Pass(unittest.TestCase):
                 mock.patch.object(r, "wdroz", side_effect=fake_wdroz), \
                 mock.patch.object(r, "grafana_bez_zmian", return_value=grafana), \
                 mock.patch.object(r, "zamknij_prosby") as self.closed, \
+                mock.patch.object(r, "prosby_jev") as self.jev_asks, \
                 mock.patch.object(r, "linear_issue", return_value=("HOM-900", "https://l/HOM-900")) as li, \
                 mock.patch.object(r, "linear_open", return_value=linear_open), \
                 mock.patch.object(r, "drift_states", side_effect=fake_drift), \
@@ -149,6 +161,7 @@ class Pass(unittest.TestCase):
         rc, calls, fake, st = self.go([commit("h", "x")], {})
         self.assertEqual((calls, st["ostatni"]), ([], "h"))
         self.closed.assert_called_once_with(False)  # HOM-1613 A3: every pass outside the window
+        self.jev_asks.assert_called_once()  # HOM-2199: also when jev_pass fails
 
     def test_renovate_merge_deploys_once_per_stack_and_comments(self):
         self.state()
@@ -438,7 +451,8 @@ class Pass(unittest.TestCase):
         self.assertEqual(r.SCALENIA | (set(r.RECZNE) - r.KOMPONENTY), stacks)
         self.assertFalse(set(r.RECZNE) & r.SCALENIA)
         self.assertEqual(set(r.RECZNE) - r.KOMPONENTY,
-                         {"immich", "pocket-id", "langfuse", "zdrowie", "beets", "firefly", "paperless", "spliit"})
+                         {"immich", "pocket-id", "langfuse", "zdrowie", "beets", "firefly", "paperless", "spliit",
+                          "gniazdo-110"})
 
     def test_ledger_and_documents_updates_only_ask_the_owner(self):
         """HOM-1985 A1: Firefly and Paperless migrate their database on start: never deployed by renowacja."""
@@ -472,6 +486,7 @@ class Pass(unittest.TestCase):
         self.assertIn("wud-krytyczne", r.AUTO)
         for st in r.AUTO:
             self.assertTrue(f".ai/modules/{st}/kod/docker-compose.yml" in names
+                            or f".ai/infra/compute/{st}/kod/docker-compose.yml" in names
                             or f"deploy/{st}/docker-compose.yml" in names, st)
 
     def test_tryb_branches(self):
@@ -503,7 +518,11 @@ class Pass(unittest.TestCase):
         self.assertEqual(r.tryb("immich", other)[0], "komentarz")      # the agent merged it
         mixed = {"files": [], "inne": True, "renovate": True}                # Renovate and the agent in one batch
         self.assertEqual(r.tryb("immich", mixed)[0], "wlasciciel")
-        self.assertEqual(r.tryb("docker", other)[0], "komentarz")    # night-only component
+        for st in ("docker", "krytyczne", "zapora-agentow"):  # HOM-2248 A4: firewall files, never by itself
+            for entry in (bot, other, mixed, {"files": []}):
+                self.assertEqual(r.tryb(st, entry)[0], "komentarz", (st, entry))
+            self.assertIn("zapor", r.RECZNE[st])
+        self.assertEqual(r.tryb("merge-guard", other), ("wdroz", None))
         self.assertEqual(r.tryb("bramka", bot)[0], "komentarz")        # Renovate in a component
         self.assertEqual(r.tryb("vaultwarden", bot)[0], "komentarz")
         self.assertEqual(r.tryb("vaultwarden", other)[0], "komentarz")  # HOM-1785: never deployed by itself
@@ -703,6 +722,34 @@ class Pass(unittest.TestCase):
         self.assertEqual(st["czeka"]["jellyfin"]["prs"], [30])
         rc, calls, fake, st = self.go([commit("c1", "x (#30)")], {})
         self.assertEqual((calls, st["czeka"]), (["jellyfin"], {}))
+
+    def removed_stack(self, main):
+        """One pass with queued `homepage` (gone from main) and `jellyfin`; `main`: the tree GitHub returns."""
+        self.state(czeka={s: {"prs": [n], "commits": [f"c{n}"], "files": [f"deploy/{s}/docker-compose.yml"],
+                              "renovate": False, "inne": True} for s, n in (("jellyfin", 30), ("homepage", 31))})
+        return self.go([commit("old", "")], {}, wdroz=(3, "denied"), main=main)
+
+    def test_stack_removed_from_main_leaves_the_queue(self):  # HOM-2203 A1
+        rc, calls, fake, st = self.removed_stack(tree(["README.md", "deploy/jellyfin/docker-compose.yml"]))
+        self.assertEqual((rc, calls, list(st["czeka"])), (0, ["jellyfin"], ["jellyfin"]))
+        self.linear.assert_not_called()
+        (pr, body), = fake.comments()
+        self.assertEqual(pr, "31")
+        self.assertIn("nie ma już w `main`", body)
+        self.assertEqual(wdrozenie.verdict(body)[0], "homepage")
+
+    def test_unread_main_never_empties_the_queue(self):  # HOM-2203
+        for main in (r.Fail("gh down"), subprocess.TimeoutExpired("gh", 120), ValueError("bad JSON"), {"message": "x"},
+                     [], tree([]), tree(["README.md"]), tree(["deploy/jellyfin/x"], truncated=True)):
+            with self.subTest(main=main):
+                rc, calls, fake, st = self.removed_stack(main)
+                self.assertEqual((rc, calls), (0, ["homepage", "jellyfin"]))
+                self.assertEqual((sorted(st["czeka"]), fake.comments()), (["homepage", "jellyfin"], []))
+
+    def test_removed_stack_is_off_the_saved_queue_before_its_comment(self):  # HOM-2203: no repeat after a cut pass
+        with mock.patch.object(r, "comment", side_effect=r.Fail("gh down")), self.assertRaises(r.Fail):
+            self.removed_stack(tree(["deploy/jellyfin/docker-compose.yml"]))
+        self.assertEqual(list(r.load()["czeka"]), ["jellyfin"])
 
     def test_deploy_error_is_not_a_smoke_failure(self):
         self.state()
@@ -1105,6 +1152,424 @@ class JevNotes(unittest.TestCase):
                 redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
             self.assertEqual(r.one_pass(DAY), 0)
             self.assertEqual(r.load()["ostatni"], "h")
+
+
+class JevAsks(unittest.TestCase):
+    """HOM-2199: one owner ask in Linear per Renovate PR that Jev stopped, closed with the PR."""
+
+    def setUp(self):
+        self.issues, self.updates, self.down = [], [], None
+        self.pr = {"number": 7, "state": "open", "merged": False, "draft": True, "head": {"sha": "abcdef1234"},
+                   "title": "Aktualizacje: Update x to v2", "html_url": f"https://github.com/{r.REPO}/pull/7"}
+        self.ci = [{"name": "Sprawdzenia PR", "id": 20, "run_number": 2, "status": "completed", "conclusion": "success"},
+                   {"name": "Sprawdzenia PR", "id": 10, "run_number": 1, "status": "completed", "conclusion": "failure"}]
+        self.edited = set()  # ids of runs after a title or body edit: every code step skipped
+        self.jev = {"context": r.JEV_CONTEXT, "state": "failure", "description": "Jev 0.69 ≥ 0.5: możliwe ręczne kroki"}
+        self.mg, self.listed, self.scores, self.state = None, [], [], {}
+
+    def linear(self, query, variables=None):
+        if self.down and self.down in query:
+            raise r.Fail("Linear: exceeded the free issue limit")
+        if "states" in query:
+            return {"team": {"states": {"nodes": [{"id": "D", "name": "Done"}, {"id": "C", "name": "Canceled"}]}}}
+        if "issues(filter: $f" in query:
+            m, only_open = variables["f"]["description"]["contains"], "state" in variables["f"]
+            return {"issues": {"nodes": [i for i in self.issues if m in i["description"]
+                                         and not (only_open and i["closed"])]}}
+        if "team(id:" in query:
+            return {"team": {"id": "t", "labels": {"nodes": [{"id": "L", "name": "czeka-na-właściciela"}]}}}
+        if "issueCreate" in query:
+            n = len(self.issues) + 1
+            self.issues.append({"id": f"id{n}", "identifier": f"HOM-{n}", "url": f"u{n}", "comments": [],
+                                "closed": False, **{k: variables["i"][k] for k in ("title", "description")},
+                                "labels": {"nodes": [{"id": x, "name": "czeka-na-właściciela"}
+                                                     for x in variables["i"]["labelIds"]]}})
+            return {"issueCreate": {"issue": self.issues[-1]}}
+        issue = next(i for i in self.issues if i["id"] == (variables.get("id") or variables["i"].get("issueId")))
+        if "comments(first" in query:
+            return {"issue": {"comments": {"nodes": [{"body": b} for b in issue["comments"]]}}}
+        if "commentCreate" in query:
+            issue["comments"].append(variables["i"]["body"])
+            return {"commentCreate": {"success": True}}
+        if "issueUpdate" in query:
+            self.updates.append(variables["i"])
+            issue["closed"] = True
+            return {"issueUpdate": {"success": True}}
+        raise AssertionError(query)
+
+    def gh(self, path, method="GET", fields=None):
+        self.assertEqual(method, "GET", path)
+        if isinstance(self.pr, Exception):
+            raise self.pr
+        if "/pulls?state=open" in path:
+            if isinstance(self.listed, Exception):
+                raise self.listed
+            return self.listed
+        if "/actions/runs?" in path:
+            return {"workflow_runs": self.ci}
+        if path.endswith("/status"):
+            return {"statuses": [x for x in (self.jev, self.mg) if x]}
+        if path.endswith("/jobs"):
+            code = "skipped" if int(path.split("/")[-2]) in self.edited else "success"
+            return {"jobs": [{"steps": [{"name": "Opis PR (Closes HOM-xx, bez WIP)", "conclusion": "success"},
+                                        {"name": "Pobierz repozytorium", "conclusion": code}]}]}
+        return self.pr
+
+    def ocena(self, body):
+        self.scores.append(body)
+        if isinstance(self.score, Exception):
+            raise self.score
+        return self.score, "x"
+
+    score = 0.1
+
+    def go(self, entry=None, dry=False):
+        st = self.state
+        st["jev"] = {} if entry is None else {"7": entry}
+        import notatki
+        with mock.patch.object(r, "gh", side_effect=self.gh), \
+                mock.patch.object(notatki, "ocena", side_effect=self.ocena), \
+                mock.patch.object(r, "linear", side_effect=self.linear), mock.patch.object(r, "save"), \
+                redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
+            r.prosby_jev(st, dry)
+        return err.getvalue()
+
+    STOP = {"sha": "abcdef1234", "wynik": "stop", "stop": True}
+
+    def test_stop_creates_one_owner_ask(self):  # A1, A5: an entry from before the change, same head
+        self.go({"sha": "abcdef1234", "wynik": "stop"})
+        issue, = self.issues
+        self.assertEqual(issue["labels"]["nodes"][0]["name"], "czeka-na-właściciela")
+        ask, = issue["comments"]
+        self.assertTrue(ask.startswith("**Dla właściciela**\n"))
+        for part in ("**Co:**", "**Po co:**", "**Kroki:**\n\n1. ", "**Jak sprawdzić:**", "**Co agent zrobi potem:**",
+                     "https://github.com/pawellinkshell/homelab/pull/7", "Jev 0.69 ≥ 0.5", "CI zielone (commit abcdef1)",
+                     "ręcznej migracji", "Ready for review"):
+            self.assertIn(part, ask)
+
+    def test_ask_waits_for_ci_and_red_ci_asks_no_merge(self):  # A1
+        self.ci[0].update(status="in_progress", conclusion=None)
+        self.go(self.STOP)
+        self.assertEqual(self.issues, [])
+        for runs, text in (([{**self.ci[1], "run_number": 3}], "CI czerwone"), ([], "CI nie ruszyło")):
+            self.issues, self.ci = [], runs
+            self.go(self.STOP)
+            ask, = self.issues[0]["comments"]
+            self.assertIn(text, ask)
+            self.assertNotRegex(ask.split("**Jak sprawdzić:**")[0], r"(?i)\bscal|Ready for review")
+
+    def test_ask_promises_no_automatic_deploy_of_a_manual_stack(self):  # A1: every branch of tryb(), e.g. RECZNE
+        self.go(self.STOP)
+        after = self.issues[0]["comments"][0].split("**Co agent zrobi potem:**")[1]
+        for text in ("Jeśli sam wdraża tę usługę", "Jeśli nie, napisze to pod PR-em", "założy osobną prośbę"):
+            self.assertIn(text, after)
+
+    def test_description_only_run_never_hides_the_full_checks(self):  # A1
+        self.edited = {20}  # the newest run is green, but only read the PR description
+        self.ci[1].update(status="in_progress", conclusion=None)
+        self.go(self.STOP)
+        self.assertEqual(self.issues, [])  # the full checks still run
+        for full, text in (("failure", "CI czerwone"), ("success", "CI zielone")):
+            self.issues = []
+            self.ci[1].update(status="completed", conclusion=full)
+            self.go(self.STOP)
+            self.assertIn(text, self.issues[0]["comments"][0])
+        self.issues, self.ci = [], self.ci[:1]
+        self.go(self.STOP)
+        self.assertIn("CI nie ruszyło", self.issues[0]["comments"][0])
+
+    def test_next_passes_and_new_heads_create_no_second_ask(self):  # A2
+        self.go(self.STOP)
+        self.pr["head"]["sha"] = "bbbbbbb999"
+        for wynik in ("stop", "blad", "ok"):  # the draft stays the owner's after a later ok (HOM-1563)
+            self.go({"sha": "bbbbbbb999", "wynik": wynik, "stop": True})
+        self.issues[0]["closed"] = True  # closed by hand: not asked again
+        self.go(self.STOP)
+        self.assertEqual((len(self.issues), len(self.issues[0]["comments"]), self.updates), (1, 1, []))
+
+    def test_missing_ask_comment_is_added_next_pass(self):  # A2, A4
+        self.down = "commentCreate"
+        self.go(self.STOP)
+        self.assertEqual(self.issues[0]["comments"], [])
+        self.down = None
+        self.go(self.STOP)
+        self.assertEqual((len(self.issues), len(self.issues[0]["comments"])), (1, 1))
+
+    def test_merged_or_closed_pr_closes_the_ask(self):  # A3
+        for merged, state in ((True, "D"), (False, "C")):
+            self.setUp()
+            self.go(self.STOP)
+            self.pr.update(state="closed", merged=merged)
+            self.go()  # jev_pass has dropped the entry
+            self.go()
+            self.assertEqual(self.updates, [{"removedLabelIds": ["L"], "stateId": state}])
+            self.assertEqual(len(self.issues[0]["comments"]), 2)
+
+    def test_open_or_unreadable_pr_keeps_the_ask(self):  # A3
+        self.go(self.STOP)
+        self.pr["draft"] = False  # „Ready for review” clicked, not merged yet
+        self.go()
+        self.pr = r.Fail("gh down")
+        self.assertIn("#7", self.go())
+        self.assertEqual(self.updates, [])
+
+    def test_linear_refusal_is_retried_next_pass(self):  # A4
+        for down in ("issues(filter", "issueCreate"):
+            self.setUp()
+            self.down = down
+            self.assertIn("free issue limit", self.go(self.STOP))
+            self.assertEqual(self.issues, [])
+            self.down = None
+            self.go(self.STOP)
+            self.assertEqual(len(self.issues), 1)
+
+    def test_error_without_a_stop_and_dry_run_write_nothing(self):
+        self.go({"sha": "abcdef1234", "wynik": "blad"})
+        self.go({"sha": "abcdef1234", "wynik": "ok"})
+        self.go(self.STOP, dry=True)
+        self.assertEqual(self.issues, [])
+        self.go(self.STOP)
+        self.pr["state"] = "closed"
+        self.go(dry=True)
+        self.assertEqual(self.updates, [])
+
+    ERR = {"sha": "abcdef1234", "wynik": "blad", "proby": r.MAX_TRIES}
+
+    def test_jev_error_past_the_last_try_still_creates_one_owner_ask(self):  # HOM-2225 A1
+        past = {**self.ERR, "proby": r.MAX_TRIES + 1}  # Linear was down at the last try, then the key file changed
+        self.go(past)
+        self.go(past)
+        issue, = self.issues
+        self.assertIn("błąd Jev", issue["title"])
+        self.assertEqual(len(issue["comments"]), 1)
+
+    def test_exhausted_jev_error_creates_one_owner_ask(self):  # HOM-2225 A1
+        self.go({**self.ERR, "proby": r.MAX_TRIES - 1})
+        self.assertEqual(self.issues, [])  # still retried
+        self.go(self.ERR)
+        self.go(self.ERR)
+        self.pr["head"]["sha"] = "bbbbbbb999"  # a rebase: the error goes on, no second ask
+        self.go({"sha": "bbbbbbb999", "wynik": "blad", "proby": 1})
+        self.go({**self.ERR, "sha": "bbbbbbb999"})
+        issue, = self.issues
+        self.assertIn("błąd Jev", issue["title"])
+        self.assertIn("PR #7", issue["title"])
+        self.assertEqual(issue["labels"]["nodes"][0]["name"], "czeka-na-właściciela")
+        ask, = issue["comments"]
+        self.assertTrue(ask.startswith("**Dla właściciela**\n"))
+        for part in ("**Co:**", "**Po co:**", "**Kroki:**\n\n1. ", "**Jak sprawdzić:**", "**Co agent zrobi potem:**",
+                     "https://github.com/pawellinkshell/homelab/pull/7", "Jev"):
+            self.assertIn(part, ask)
+        self.assertNotRegex(self.co_i_kroki(ask), r"(?i)squash|\bscal|Ready for review")
+        self.assertEqual(self.updates, [])
+
+    def test_jev_error_ask_is_the_only_ask_and_survives_linear_down(self):  # HOM-2225 A1
+        self.go(self.ERR, dry=True)
+        self.assertEqual(self.issues, [])
+        for down in ("issueCreate", "commentCreate"):
+            self.setUp()
+            self.waiting("Czeka na właściciela: pytanie do właściciela", jev=self.jev)
+            self.down = down
+            self.go(self.ERR)
+            self.down = None
+            self.go(self.ERR)
+            self.assertEqual([len(i["comments"]) for i in self.issues], [1])
+            self.assertIn("błąd Jev", self.issues[0]["title"])
+        self.setUp()
+        self.go({**self.ERR, "stop": True})  # an earlier score holds the PR: the HOM-2199 ask only
+        self.go({**self.ERR, "stop": True})
+        self.assertEqual([i["title"] for i in self.issues], ["Renovate: PR #7 zatrzymany przez Jev czeka na właściciela"])
+
+    def test_later_score_closes_the_error_ask(self):  # HOM-2225 A2
+        ready = self.enterContext(mock.patch.object(r, "to_ready"))
+        ok = {"sha": "abcdef1234", "wynik": "ok"}
+        self.go(self.ERR)
+        self.go(ok, dry=True)
+        self.assertEqual(self.updates, [])
+        self.go(ok)  # still a draft: jev_pass did not get it out, so the ask stays until this works
+        ready.assert_called_with(self.pr, False)
+        self.assertEqual(self.updates, [])
+        self.pr["draft"] = False
+        self.go(ok)
+        self.assertEqual(self.updates, [{"removedLabelIds": ["L"], "stateId": "D"}])
+        self.assertIn("Jev ocenił", self.issues[0]["comments"][-1])
+        self.pr.update(draft=True, head={"sha": "ccccccc777"})  # a new head fails again: a new ask
+        self.go({**self.ERR, "sha": "ccccccc777"})
+        self.assertEqual([i["closed"] for i in self.issues], [True, False])
+
+    def test_result_of_an_older_head_changes_nothing(self):  # HOM-2225: jev_pass failed after a new push
+        ready = self.enterContext(mock.patch.object(r, "to_ready"))
+        self.pr["head"]["sha"] = "bbbbbbb999"
+        self.go(self.ERR)
+        self.assertEqual(self.issues, [])
+        self.pr["head"]["sha"] = "abcdef1234"
+        self.go(self.ERR)
+        self.pr["head"]["sha"] = "bbbbbbb999"
+        for draft in (True, False):
+            self.pr["draft"] = draft
+            self.go({"sha": "abcdef1234", "wynik": "ok"})
+        ready.assert_not_called()
+        self.assertEqual((len(self.issues), len(self.issues[0]["comments"]), self.updates), (1, 1, []))
+
+    def test_draft_that_stays_after_all_tries_goes_to_the_owner(self):  # HOM-2225
+        ready = self.enterContext(mock.patch.object(r, "to_ready"))
+        self.go(self.ERR)
+        ok = {"sha": "abcdef1234", "wynik": "ok"}
+        for _ in range(r.MAX_TRIES + 3):
+            self.go(ok)
+        self.assertEqual(ready.call_count, r.MAX_TRIES)
+        _, ask = self.issues[0]["comments"]  # one more ask in the same issue, not one per pass
+        self.assertTrue(ask.startswith("**Dla właściciela**\n"))
+        self.assertIn("Ready for review", ask)
+        self.assertEqual(self.updates, [])
+        self.pr["draft"] = False
+        self.go(ok)
+        self.assertEqual(self.updates, [{"removedLabelIds": ["L"], "stateId": "D"}])
+
+    def test_error_ask_joins_an_open_merge_guard_ask(self):  # HOM-2225 A1, A2: that ask names no Jev error
+        self.waiting("Czeka na właściciela: pytanie do właściciela", jev=self.jev)
+        self.go()
+        for _ in range(2):
+            self.go(self.ERR)
+        self.assertEqual([i["title"] for i in self.issues],
+                         ["Renovate: PR #7 czeka na właściciela", "Renovate: PR #7 bez oceny (błąd Jev)"])
+        self.go({"sha": "abcdef1234", "wynik": "ok"})
+        self.assertEqual([i["closed"] for i in self.issues], [False, True])
+
+    def test_later_stop_replaces_the_error_ask(self):  # HOM-2225 A2: the owner decides now, HOM-2199
+        ready = self.enterContext(mock.patch.object(r, "to_ready"))
+        self.go(self.ERR)
+        self.go(self.STOP)
+        self.go(self.STOP)
+        self.assertEqual([(i["title"], i["closed"]) for i in self.issues],
+                         [("Renovate: PR #7 bez oceny (błąd Jev)", True),
+                          ("Renovate: PR #7 zatrzymany przez Jev czeka na właściciela", False)])
+        ready.assert_not_called()
+
+    def test_closed_pr_closes_the_error_ask_and_a_lost_comment_comes_back(self):  # HOM-2225
+        for merged, state in ((True, "D"), (False, "C")):
+            self.setUp()
+            self.go(self.ERR)
+            self.issues[0]["comments"].clear()
+            self.pr["head"]["sha"] = "bbbbbbb999"
+            self.go({"sha": "bbbbbbb999", "wynik": "blad", "proby": 1})
+            self.assertEqual([len(i["comments"]) for i in self.issues], [1])
+            self.pr.update(state="closed", merged=merged)
+            self.go()
+            self.assertEqual(self.updates, [{"removedLabelIds": ["L"], "stateId": state}])
+
+    @staticmethod
+    def co_i_kroki(ask):  # the sections owner-inbox reads for a merge ask
+        return ask.split("**Po co:**")[0] + ask.split("**Kroki:**")[1].split("**Jak sprawdzić:**")[0]
+
+    def waiting(self, description=r.MG_OWNER_MERGE, jev=None):
+        """An open Renovate PR that merge-guard leaves to the owner; Jev never held it."""
+        self.pr.update(draft=False, user={"login": r.BOT}, labels=[])
+        self.listed, self.jev = [self.pr], jev
+        self.mg = {"context": "merge-guard", "state": "success", "description": description}
+
+    def test_owner_merge_pr_gets_one_ask_closed_with_the_pr(self):  # HOM-2221 A1, A3
+        self.waiting()
+        self.go()
+        self.pr["head"]["sha"] = "bbbbbbb999"
+        self.go()
+        issue, = self.issues
+        ask, = issue["comments"]
+        self.assertIn("renowacja-jev:7", issue["description"])
+        for part in ("**Dla właściciela**", "CI zielone (commit abcdef1)", "bramka Jev zielona (wynik 0.10",
+                     "Squash and merge", r.MG_OWNER_MERGE):
+            self.assertIn(part, ask)
+        self.pr.update(state="closed", merged=True)
+        self.listed = []
+        self.go()
+        self.assertEqual(self.updates, [{"removedLabelIds": ["L"], "stateId": "D"}])
+
+    def test_escalated_pr_asks_for_a_new_commit_not_a_merge(self):  # HOM-2221 A2
+        self.waiting("Czeka na właściciela: pytanie do właściciela", jev={**self.jev, "state": "success"})
+        self.go()
+        ask, = self.issues[0]["comments"]
+        self.assertIn("rebase/retry", ask)
+        self.assertIn("bramka Jev zielona", ask)
+        self.assertNotIn("Squash and merge", ask)
+
+    def test_waiting_pr_with_red_ci_or_unscored_by_jev(self):  # HOM-2221 A1
+        self.waiting()
+        self.pr["labels"] = [{"name": r.AUTOMERGE_LABEL}]
+        self.go()  # labelled, Jev has not scored yet
+        self.assertEqual(self.issues, [])
+        self.pr["labels"], self.ci = [], [self.ci[1]]
+        self.go()
+        ask, = self.issues[0]["comments"]
+        self.assertNotRegex(self.co_i_kroki(ask), r"(?i)squash|\bscal")
+        self.assertEqual(self.scores, [])  # nothing to score without a merge ask
+
+    def test_unlabelled_pr_is_scored_once_per_head_without_writes(self):  # HOM-2221, gh() allows GET only
+        self.waiting()
+        self.down = "issueCreate"
+        self.go()
+        self.go()
+        self.assertEqual(len(self.scores), 1)
+        self.pr["head"]["sha"], self.down, self.score = "bbbbbbb999", None, 0.9
+        self.go()
+        self.assertEqual(len(self.scores), 2)
+        self.assertIn("bramka Jev czerwona (wynik 0.90", self.issues[0]["comments"][0])
+
+    def test_jev_error_status_asks_for_a_decision_not_a_merge(self):  # HOM-2221 A1
+        self.waiting(jev={**self.jev, "description": "Jev nie odpowiedział, PR dla właściciela"})
+        self.pr["labels"] = [{"name": r.AUTOMERGE_LABEL}]
+        self.go()
+        ask, = self.issues[0]["comments"]
+        self.assertIn("Jev nie ocenił tego PR-a", ask)
+        self.assertNotRegex(self.co_i_kroki(ask), r"(?i)squash|\bscal")
+        self.assertEqual(self.scores, [])
+
+    def test_ask_closed_by_hand_never_rescores(self):  # HOM-2221
+        for score in (0.1, OSError("no key")):
+            self.setUp()
+            self.waiting()
+            self.score = score
+            self.go()
+            self.issues[0]["closed"] = True
+            self.go()
+            self.go()
+            self.assertEqual((len(self.scores), len(self.issues)), (1, 1))
+
+    def test_jev_error_asks_for_a_decision_not_a_merge(self):  # HOM-2221
+        self.waiting()
+        self.score = OSError("no key")
+        self.assertIn("Jev nie ocenił", self.go())
+        ask, = self.issues[0]["comments"]
+        self.assertIn("Jev nie ocenił tego PR-a", ask)
+        self.assertNotRegex(self.co_i_kroki(ask), r"(?i)squash|\bscal")
+
+    def test_jev_pr_made_ready_keeps_its_one_ask(self):  # HOM-2221 A3
+        self.go(self.STOP)
+        self.waiting(jev=self.jev)
+        self.go(self.STOP)
+        self.go()
+        self.assertEqual((len(self.issues), len(self.issues[0]["comments"])), (1, 1))
+        self.assertIn("zatrzymany przez Jev", self.issues[0]["title"])
+
+    def test_pr_not_waiting_for_the_owner_gets_no_ask(self):  # HOM-2221 A5
+        for description in ("Wszystkie bramy zaliczone", "W toku: czeka (ci)", "FAIL: PR wraca do poprawki",
+                            "Wstrzymany: szkic (Draft): oznacz jako gotowy do recenzji"):
+            self.waiting(description)
+            self.go()
+        self.waiting()
+        self.pr["user"] = {"login": "pawellinkshell"}
+        self.go()
+        self.assertEqual(self.issues, [])
+
+    def test_linear_down_and_unreadable_list_are_retried(self):  # HOM-2221 A4
+        self.waiting()
+        self.down = "issueCreate"
+        self.assertIn("free issue limit", self.go())
+        self.down = None
+        self.go()
+        self.assertEqual(len(self.issues), 1)
+        self.pr["state"], self.listed = "closed", r.Fail("gh down")
+        self.assertIn("nieodczytana", self.go())
+        self.assertEqual(len(self.updates), 1)
 
 
 class LinearKey(unittest.TestCase):

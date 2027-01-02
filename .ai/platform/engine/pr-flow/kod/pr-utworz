@@ -340,6 +340,11 @@ def diff_files(base, head):
     return files
 
 
+def unified_diff(base, head):
+    return cf.git("diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "-U3", "--src-prefix=a/",
+                  "--dst-prefix=b/", "%s...%s" % (base, head))
+
+
 def delta_findings(body, files, paths, base, head):
     """HOM-1131 A3: the card delta against the base...head diff and the cards of `head` (the commit,
     never the working tree). `paths` are the cards the delta must name. Front matter that cannot be
@@ -362,8 +367,7 @@ def delta_findings(body, files, paths, base, head):
                 before = show(cf.git("merge-base", base, head).strip(), f.get("previous_filename") or c)
             if okf.parse_card(texts[c])[1] and (texts[c].startswith("---") or before.startswith("---")):
                 out.append("E: front matter of %s cannot be read" % c)
-    diff = cf.git("diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "-U3", "--src-prefix=a/",
-                  "--dst-prefix=b/", "%s...%s" % (base, head))
+    diff = unified_diff(base, head)
     # a card the check had to skip („not checked” warning) blocks too
     return out + [f.replace(kd.WARNING, "E: ", 1)
                   for f in kd.delta_findings([body], paths, diff=diff, card_texts=texts)]
@@ -464,6 +468,12 @@ def validate(a, t, base=None, tip=None, published=None):
     more += delta_findings(body, files, changed_paths(files + old), base, t.head)
     if published:
         more += delta_findings(body, old, changed_paths(files + old), tip, published)
+    # HOM-2222: pr-review stops on a missing deploy command in every class (etap2's plan below: class B only)
+    kd = cf.dowody()
+    klasy = kd.load_repo(cf.ROOT)[0]
+    for diff, lo, hi in ((files, base, t.head), (old, tip, published)):
+        if diff:
+            more += kd.deploy_findings([body], changed_paths(diff), klasy, unified_diff(lo, hi))
     found += [f for f in dict.fromkeys(more) if f not in found]
     # The whole body, as pr-review reads it: the deploy plan blocks before create and edit (HOM-1143 A4).
     # An edit keeps the body for the published head until the push, so that diff needs a true plan too (B5).

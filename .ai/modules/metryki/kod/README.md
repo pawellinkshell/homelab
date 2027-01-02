@@ -8,13 +8,12 @@ Wyjście: `http://192.168.51.12:8180/metrics` (format Prometheusa, tylko liczby 
 
 | Kontener | Co robi | Dostęp |
 |---|---|---|
-| `metryki-proxy` | `docker-socket-proxy` tylko do odczytu (lista kontenerów, statystyki, `/system/df`, `/info`) | gniazdo Dockera `ro`, bez portu, tylko sieć wewnętrzna stosu |
 | `metryki` | `eksporter.py`: co 15 s statystyki każdego kontenera, co 30 min zajętość wolumenów, obrazów i warstw | port `192.168.51.12:8180`, bez plików hosta, tylko odczyt, bez uprawnień |
 | `metryki-rozmiary` | `rozmiary.py`: co 6 h rozmiar `/opt/<stos>` i katalogów danych w `/mnt/crucial` (poza oknem backupu 01:00–05:30, ok. 30 s) | `/opt` i `/mnt/crucial` tylko do odczytu, **bez sieci** |
 | `metryki-stan` | `stan.py` ([HOM-367](https://linear.app/pawel-linkshell-homelab/issue/HOM-367)): pliki stanu aplikacji CT 101 (zrzuty baz, kopia poza domem, łącze) dla hoststats w CT 109 jako jeden `GET /stan.json`; stała lista małych plików JSON, nic więcej. Pole `modules` ([HOM-1992](https://linear.app/pawel-linkshell-homelab/issue/HOM-1992)): stan plików, które moduły same publikują w `/opt/pub/<moduł>/` (`ok`, `stale`, `missing`, `error`), dla kafelka „Stan modułów”; listę oczekiwanych plików w `stan.py` zapisuje `published.py --write` z pól `publish` i `tile` w `module.yaml` | katalogi `stan` i `/opt/pub` tylko do odczytu, port `192.168.51.12:8185`; `/stan.json` tylko dla `192.168.51.26`, `/zdrowie` dla każdego |
 | `wud` | What's Up Docker: nowsze wersje obrazów kontenerów CT 101 (przeniesiony ze stosu `homepage`, HOM-367); kafelek „Aplikacje” czyta go z CT 109 | port `192.168.51.12:8190` za kontem administratora (`wud.env`, 600) |
-| `docker-socket-proxy` | `docker-socket-proxy` tylko do odczytu dla `wud` i `beszel-agent` (kontenery, obrazy, `/info`) | gniazdo Dockera `ro`, bez portu, sieć wewnętrzna `obrazy` |
-| `beszel-agent` | agent Beszela: CPU, RAM i sieć kontenerów CT 101 dla huba w CT 109 (agenty CT 108, 109, 110: ich stosy, [HOM-562](https://linear.app/pawel-linkshell-homelab/issue/HOM-562)) | port `192.168.51.12:45876`, przyjmuje tylko klucz huba (`beszel-agent.env`, 600) |
+
+`metryki` i `wud` czytają Dockera przez dwa osobne pośredniki tylko do odczytu ze stosu platformy ([HOM-2144](https://linear.app/pawel-linkshell-homelab/issue/HOM-2144)); ten stos nie montuje gniazda Dockera. Potrzeby `odczyt-systemu` i `odczyt-obrazow` są w `module.yaml`, sieci dopisuje generator w `_spiecie`. Na pustym CT stos z pośrednikami wdraża się pierwszy.
 
 Podział jest celowy: kontener z dostępem do plików (w tym `.env` innych stosów) nie ma sieci, a kontener z portem nie widzi plików (`metryki-stan` widzi tylko katalogi `stan` i `/opt/pub` i wysyła stałą listę plików). Wszystkie kontenery mają `mem_limit`.
 
@@ -25,11 +24,11 @@ ssh pve-op mkdir-app 101 metryki   # tylko pierwszy raz
 python3 .ai/platform/services/smoke/kod/wdroz.py metryki
 ```
 
-Sprawdzenie: `curl -s http://192.168.51.12:8180/zdrowie` → `{"stats_wiek_s": …}` poniżej 60; `curl -s 'http://192.168.51.12:8180/zdrowie/wymiana?uslugi=filebrowser,tailscale'` → 200 `"ok": true` (503 z `brakujace_uslugi`, dopóki sidecar Tailscale nie działa).
+Sprawdzenie: `curl -s http://192.168.51.12:8180/zdrowie` → `{"stats_wiek_s": …}` poniżej 60; `curl -s 'http://192.168.51.12:8180/zdrowie/wymiana?uslugi=pliki,tailscale'` → 200 `"ok": true` (503 z `brakujace_uslugi`, dopóki sidecar Tailscale nie działa).
 
 ## Kopia i aktualizacje
 
-- Kopia: `wud-store` i `beszel-agent-data` w nocnym `vzdump` CT 101. `rozmiary/rozmiary.json` to wynik pomiaru, powstaje sam po starcie. Historia metryk będzie w magazynie w CT 109.
+- Kopia: `wud-store` w nocnym `vzdump` CT 101. `rozmiary/rozmiary.json` to wynik pomiaru, powstaje sam po starcie. Historia metryk będzie w magazynie w CT 109.
 - Aktualizacje: obrazy przez Renovate (scala sam, jak inne stosy `[apps]`) i WUD; skrypty to sama biblioteka standardowa Pythona, nowe wersje przez `wdroz.py metryki` po merge'u; system CT 101 przez `unattended-upgrades`.
 
 ## Testy
@@ -64,4 +63,4 @@ Kontenery, które używają sieci innego kontenera (aplikacja za sidecarem Tails
 
 **Magazyn i pulpit.** Historia (≥ 1 rok) i pulpit Grafany (tabela stosów: RAM teraz i szczyt, CPU, sieć, I/O, dysk; rozwinięcie na kontenery; wykresy 24 h, 7 i 30 dni) będą w CT 109 „krytyczne” ([HOM-359](https://linear.app/pawel-linkshell-homelab/issue/HOM-359)), czyli poza CT 101: gdy CT 101 przestanie odpowiadać, pulpit pokaże ostatnie dane i informację, że zbieracz nie odpowiada. Do tego czasu liczby są dostępne tylko pod adresem `/metrics`, bez historii.
 
-**Bezpieczeństwo.** Zbieracz czyta Dockera tylko przez własny `docker-socket-proxy` do odczytu, bez portu na zewnątrz (szczegóły kontenera z hasłami w zmiennych środowiskowych nie wychodzą poza stos). Rozmiary katalogów liczy osobny kontener bez sieci. Pod `/metrics` są tylko liczby i nazwy kontenerów, stosów i katalogów.
+**Bezpieczeństwo.** Zbieracz czyta Dockera tylko przez `docker-socket-proxy` platformy: tylko do odczytu, bez portu, w osobnej sieci wewnętrznej (szczegóły kontenera z hasłami w zmiennych środowiskowych nie trafiają do sieci domowej). Rozmiary katalogów liczy osobny kontener bez sieci. Pod `/metrics` są tylko liczby i nazwy kontenerów, stosów i katalogów.

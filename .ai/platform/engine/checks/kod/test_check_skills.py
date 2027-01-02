@@ -127,8 +127,8 @@ class Rules(Base):
 
 
 class ModuleSkills(Base):  # HOM-1989 A4
-    def module_skill(self, text):
-        unit = os.path.join(self.repo, ".ai", "modules", "poczta")
+    def module_skill(self, text, unit=("modules", "poczta")):
+        unit = os.path.join(self.repo, ".ai", *unit)
         d = os.path.join(unit, "skills", "add")
         os.makedirs(d, exist_ok=True)
         for p, body in ((os.path.join(unit, "card.md"), "x\n"), (os.path.join(d, "SKILL.md"), text)):
@@ -138,6 +138,10 @@ class ModuleSkills(Base):  # HOM-1989 A4
     def test_form_errors_fail(self):
         self.module_skill("---\nname: other\ndescription: Adds a mailbox.\n---\nSee [x](references/no.md).\n")
         self.assertEqual(self.codes(), [("poczta/add", "link"), ("poczta/add", "name"), ("poczta/add", "returns")])
+
+    def test_engine_unit_skills_are_linted_too(self):  # HOM-2192 A2
+        self.module_skill("---\nname: add\ndescription: Adds a mailbox.\n---\n", ("platform", "engine", "linear"))
+        self.assertEqual(self.codes(), [("linear/add", "returns")])
 
     def test_anchor_resolves_from_the_module(self):
         good = "---\nname: add\ndescription: Adds. Returns the name.\n---\nSee [card](@/card.md) and `@/card.md`.\n"

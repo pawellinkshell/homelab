@@ -21,6 +21,8 @@ A systemd timer in CT 103 runs `nadzorca tick` every 20 min. The tick:
      starts a clean one with `handoff-par --od dobry` (restart from the last good state in the
      event ledger; no good state yet → a plain handoff), same domain as the stalled title;
      at most MAX_RESTARTS per issue in 24 h (state.json `restarts`), then the model judges it;
+     a `ci` or `conflict` session whose issue has an open PR labelled `hold` is only stopped
+     (HOM-2232); labels unreadable → the session waits for the next tick;
   5. only when something needs a decision (asking-owner without a parked ask, uncertain
      session, new candidates for a free slot) runs one short `claude -p` without
      tools, settings or MCP: Sonnet, Opus only when an uncertain session's log has to
@@ -87,6 +89,7 @@ OWNER_INBOX = os.environ.get("NADZORCA_OWNER_INBOX", _kod("pr-flow", "owner-inbo
 ZDARZENIE = os.environ.get("ZDARZENIE_BIN", _kod("ledger", "zdarzenie"))
 AFFECTED = os.environ.get("NADZORCA_AFFECTED", _kod("pr-flow", "affected-paths"))
 MACIERZ = os.environ.get("NADZORCA_MACIERZ", _kod("pr-flow", "macierz"))
+PR_POWIADOMIENIA = os.environ.get("NADZORCA_PR_POWIADOMIENIA", _kod("pr-flow", "pr-powiadomienia"))
 POJEMNOSC = os.environ.get("NADZORCA_POJEMNOSC", _kod("tokens", "pojemnosc"))
 CLAUDE = os.environ.get("NADZORCA_CLAUDE", os.path.join(HOME, ".local/bin/claude"))
 HANDOFF = os.environ.get("NADZORCA_HANDOFF", os.path.join(HOME, ".local/bin/handoff-par"))
@@ -182,6 +185,12 @@ def zdarzenie(etype, issue=None, session=None, **data):
     code, _, err = run(cmd, timeout=15)
     if code != 0:
         print(f"nadzorca: ledger {etype}: exit {code} {cap(err, 200)}", file=sys.stderr)
+
+
+def load(name, path):
+    mod = module_from_spec(spec_from_loader(name, SourceFileLoader(name, path)))
+    mod.__loader__.exec_module(mod)
+    return mod
 
 
 def load_linear():
@@ -347,10 +356,11 @@ def restart_model(domain):
     return "sonnet" if domain in ("docs", "research", "ops", "deploy") else "opus"
 
 
-def plan_sessions(sessions, linear, state, t):
+def plan_sessions(sessions, linear, state, t, held, notes):
     """Split live sessions into mechanical stops and items for the model.
     Returns (stops, decide, busy, restarts): stops = [(id, issue, why)], decide = [item],
-    busy = ids, restarts = [session] (stalled sessions of an issue, HOM-396)."""
+    busy = ids, restarts = [session] (stalled sessions of an issue, HOM-396).
+    held(issue) = an open PR of the issue has label `hold`; a failed read goes to `notes`."""
     stops, decide, busy, restarts = [], [], [], []
     snooze = state.d["snooze"]
     for s in sessions:
@@ -367,6 +377,16 @@ def plan_sessions(sessions, linear, state, t):
                 busy.append(sid)  # holds its slot until the model stops it
                 decide.append({**s, "issue": issue, "need": "asking-owner without a parked ask"})
             continue
+        if st == "stalled" and issue and domain_of(s.get("name")) in ("ci", "conflict"):
+            try:  # HOM-2232: someone else works on a held PR; a restart would push to their branch
+                hold = held(issue)
+            except Exception as e:  # noqa: BLE001 - fail closed: no stop, no restart this tick
+                notes.append(f"{issue}: hold: {cap(str(e), 160)}")
+                busy.append(sid)
+                continue
+            if hold:
+                stops.append((sid, issue, "stalled, PR hold"))
+                continue
         busy.append(sid)
         if st == "stalled" and issue:
             recent = [x for x in state.d["restarts"].get(issue, [])
@@ -597,6 +617,14 @@ class Actions:
             code, out, err = self.runner(base + [prompt])
         return code, (out or err).strip()
 
+    def held(self, issue):
+        """HOM-2232: does an open PR of the issue have label `hold`? Raises on error.
+        The PR of a ci/conflict session is the one with the issue in its title (pr-powiadomienia)."""
+        pp, m = load("pr_powiadomienia_mod", PR_POWIADOMIENIA), load("macierz_mod", MACIERZ)
+        prs = pp.gh_json(["pr", "list", "--state", "open", "--limit", "100",
+                          "--json", "number,title,body,headRefName,labels"])
+        return any(pp.held(p) and issue in m.pr_issues(p) | {issue_of(p.get("title"))} for p in prs)
+
     def budget_ask(self, issue, events):
         """HOM-392: the quarantine ask for an issue over budget, or None (macierz decides)."""
         m = getattr(self, "_macierz", None)
@@ -660,7 +688,7 @@ def tick(sessions, linear, state, act, t=None, model_call=ask_model):
     t = t or now()
     rec = {"ts": iso(t), "stopped": [], "started": [], "skipped": [], "notes": [], "model": None,
            "cost_usd": None}
-    stops, decide, busy, restarts = plan_sessions(sessions, linear, state, t)
+    stops, decide, busy, restarts = plan_sessions(sessions, linear, state, t, act.held, rec["notes"])
     ledger = (lambda *a, **k: None) if getattr(act, "dry", False) else zdarzenie
     for sid, issue, why in stops:
         if act.stop(sid):

@@ -58,6 +58,7 @@ taken from origin/main) checks the form of the PR: title, body (`Closes HOM-xx`,
 exit 8, no run, no cost, not a round: fix with .ai/platform/engine/pr-flow/kod/pr-utworz --edytuj and push.
 A missing validator on main or a validator error only warns. PR_REVIEW_FORMA=none skips it,
 PR_REVIEW_FORMA=<file> runs another validator (tests).
+HOM-2222: a kryteria-dowody row other than a warning (HOM-611) stops the start the same way; not for --drugi.
 
 HOM-659/HOM-1326: Orca is the only engine (the old engine was stopped 2026-12-09, no PR_REVIEW_SILNIK). Runs
 come from the run registry (.ai/platform/engine/orca/kod/rejestr.py: local in CT 104, HTTP from CT 103) and post the
@@ -912,10 +913,16 @@ def start(number, issue_file, owner_approved=False):
     if len(issue_text.strip()) < 20:
         die(2, "issue file is empty")
     split_hint(number, pr.get("files"))
-    form_ok = WORKFLOW != SECOND_WORKFLOW and form_check(number, issue_file)
+    second = WORKFLOW == SECOND_WORKFLOW
+    form_ok = not second and form_check(number, issue_file)
+    # HOM-611 rows, computed once, before any run: the review would only fail on a hard row, so stop it here
+    erows = "" if second else evidence_rows(pr, issue_text)
+    if any(not row.startswith("E: warning (not FAIL): ") for row in erows.splitlines()):
+        sys.stderr.write(erows)
+        die(8, "PR #%d breaks form rules (kryteria-dowody); no review run. Fix with "
+               ".ai/platform/engine/pr-flow/kod/pr-utworz --edytuj %d, then review again." % (number, number))
     runs, nr, uncounted = check_limits(number, pr["headRefOid"], owner_approved)
     s2 = stage2(number, pr)  # HOM-800: after exit 5/6, before any run
-    second = WORKFLOW == SECOND_WORKFLOW
     m9row = "" if second else eval_row(number, pr["headRefOid"])
     prev = last_full(runs)  # HOM-731: never a run stopped on S2
     prows, full = [], ""
@@ -925,7 +932,6 @@ def start(number, issue_file, owner_approved=False):
     mrows = "" if second else matrix_rows(pr.get("files"))
     vrows = m9row + m9_guard(pr["headRefOid"]) + mrows
     krows = "" if second else decision_rows()  # HOM-681
-    erows = "" if second else evidence_rows(pr, issue_text)
     erows += "F: pass\n" if form_ok else ""  # HOM-645: R8 takes the validator's result
     erows += s2  # HOM-800: `S2: pass <sha> ...`, the workflow skips its checks
     # No previous head SHA → no trusted header → full review; the block would only mislead.

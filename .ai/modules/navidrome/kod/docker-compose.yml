@@ -1,5 +1,6 @@
 # Navidrome: serwer muzyki (HOM-98). CT 101: /opt/navidrome.
-# Muzyka tylko do odczytu z /mnt/crucial/media/muzyka; dane w ./data (vzdump CT 101).
+# Muzyka tylko do odczytu w /music: montaż dopisuje docker-compose.override.yml, wygenerowany z potrzeby
+# `muzyka` (module.yaml) przy wdrożeniu; dane w ./data (vzdump CT 101).
 # LAN: http://192.168.51.12:4533. Poza domem: Tailscale (https://music.tail5ef6d5.ts.net).
 services:
   tailscale:
@@ -19,14 +20,14 @@ services:
     mem_limit: 128m  # HOM-542: 15 MB in use 24.11
     restart: unless-stopped
   navidrome:
-    image: deluan/navidrome:0.65.0@sha256:9e53a54af883627d7c4ca54a7a11c804e4b89844544eb715656fa93badce0ce4
+    image: deluan/navidrome:0.66.0@sha256:3df0fca81d2b81d3ccff31ab654dff091f87925aaf88ff1724fc4a6baed2e04f
     # Own network: LAN works even when the Tailscale node is logged out or restarting.
     ports:
       - "192.168.51.12:4533:4533"
     user: "1000:1000"
     environment:
       - ND_SCANSCHEDULE=1h
-      - ND_SCANNER_PURGEMISSING=always  # beets przenosi pliki z inboxu; bez tego zostają wpisy „missing” (HOM-104)
+      - ND_SCANNER_PURGEMISSING=always  # import przenosi pliki do biblioteki; bez tego zostają wpisy „missing” (HOM-104)
       # Album = MusicBrainz ID albo wykonawca albumu + nazwa, bez daty wydania (HOM-115): składanka z utworów
       # z różnych lat (Ogg/FLAC zapisują rok jako DATE) rozpadała się na kilka albumów.
       - "ND_PID_ALBUM=musicbrainz_albumid|albumartistid,album,albumversion"
@@ -42,6 +43,5 @@ services:
     volumes:
       - ./data:/data
       - ./navidrome.toml:/config/navidrome.toml:ro
-      - /mnt/crucial/media/muzyka:/music:ro
     mem_limit: 512m  # HOM-542: 39 MB in use 24.11
     restart: unless-stopped

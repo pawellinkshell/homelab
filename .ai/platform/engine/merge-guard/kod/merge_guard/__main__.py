@@ -87,13 +87,15 @@ def tick(source, effector, now, out=print, interval=None, reporter=None, executo
     facts = [replace(f, shared_with=tuple(n for n in heads.get(f.sha, ()) if n != f.pr))
              for f in facts]
     live_prs = set()
+    meta = {pr.get("number"): pr for pr in prs}
     if live:  # the executor's keys and results join the facts of a live PR
         if not errors:
             executor.forget([pr.get("number") for pr in prs])
         for i, f in enumerate(facts):
             if is_live(f, live):
                 live_prs.add(f.pr)
-                facts[i] = executor.augment(f)
+                # HOM-2222: a PR not in the list keeps its form FAIL
+                facts[i] = executor.augment(f, (meta[f.pr].get("body") or "") if f.pr in meta else None)
     if executor is not None:  # HOM-865: rounds spent while live keep counting under the fuse
         for i, f in enumerate(facts):
             if f.pr not in live_prs:
@@ -101,7 +103,6 @@ def tick(source, effector, now, out=print, interval=None, reporter=None, executo
     signal = source.signal(now)
     decisions = engine.decide_queue(facts, now, signal)
     written = effector.tick(decisions, errors, live_prs)
-    meta = {pr.get("number"): pr for pr in prs}
     done = []
     for f, d in zip(facts, decisions):
         if f.pr in live_prs:

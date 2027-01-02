@@ -1,4 +1,10 @@
 """Tests for the read-only duplicate report (HOM-9)."""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
 import unittest
 
 import duplikaty as d
@@ -52,6 +58,20 @@ class Raport(unittest.TestCase):
         self.assertEqual(w["bajty_do_odzyskania"], 5_000_000)
         self.assertEqual(w["kosz_wg_urzadzenia"]["immich-go"], 1)
         self.assertEqual(w["kosz_wg_roku"]["2023"], 3)
+
+
+class Needs(unittest.TestCase):
+    def test_guard_path_comes_from_needs_file(self):
+        with tempfile.TemporaryDirectory() as t:
+            for sub in (".ai/modules/immich/kod", ".ai/domains/_spiecie/immich", "elsewhere"):
+                os.makedirs(os.path.join(t, sub))
+            script = shutil.copy(d.__file__, os.path.join(t, ".ai/modules/immich/kod/duplikaty.py"))
+            with open(os.path.join(t, ".ai/domains/_spiecie/immich/potrzeby.json"), "w") as f:
+                json.dump({"remote": {"kind": "code", "path": "elsewhere/zdalnie.py"}}, f)
+            with open(os.path.join(t, "elsewhere/zdalnie.py"), "w") as f:
+                f.write("import sys\ndef tylko_ct103(name):\n    sys.exit('guard ' + name)\n")
+            p = subprocess.run([sys.executable, script], capture_output=True, text=True, timeout=60)
+        self.assertEqual((p.returncode, p.stderr.strip()), (1, "guard duplikaty.py"))
 
 
 if __name__ == "__main__":

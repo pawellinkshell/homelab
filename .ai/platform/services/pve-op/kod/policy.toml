@@ -28,7 +28,7 @@ mode = "enforce"
 stacks = ["*"]
 components = ["*"]
 targets = ["*"]
-ops = ["self-update", "ha-zdania", "asus-poweroff"]
+ops = ["self-update", "ha-zdania", "asus-poweroff", "one-off", "one-off-rollback"]
 whole_ct = ["*"]
 
 [callers.renowacja]         # homelab-renowacja in CT 103 (wdroz.py); needs its own key, until then it is `platform`
@@ -41,7 +41,9 @@ whole_ct = []
 # pve-op and claude-gate are refused in code (tier 3) even if listed here.
 components = ["update-report", "glances", "orca", "unattended-upgrades", "vzdump-check",
               "nightly-backup", "tokens", "pr-flow", "claude", "smoke", "lab", "bramka", "straznik-lacza", "nvme-lenovo",
-              "docker", "vaultwarden", "iphone-kopia", "audit"]   # HOM-625: CT 101 forced command ct101-op of the timer key; night only (CT 101); HOM-1676 renamed
+              "docker", "vaultwarden", "iphone-kopia", "audit",
+              "merge-guard", "krytyczne", "zapora-agentow"]   # HOM-2248: class C root files (ROOT_FILES in code)
+# docker (HOM-625, renamed in HOM-1676): CT 101 forced command ct101-op of the timer key; night only (CT 101)
 # iphone-kopia (HOM-1980): NOP skeleton. Its manifest installs only a marker file on pve, because
 # pve-op reaches no ASUS host (targets are pve and PVE guests in code); the owner installs the
 # ASUS and CT 201 parts by hand (.ai/modules/iphone-kopia/deploy/DEPLOY.md). Real target: HOM-1982.
@@ -55,12 +57,12 @@ components = ["update-report", "glances", "orca", "unattended-upgrades", "vzdump
 # lists them.
 cts = ["101", "109", "110"]
 # bramka left for CT 108 (HOM-309): root `deploy bramka`, so agents cannot read its credentials.
-# HOM-417: firefly, spliit, zdrowie, beets, filebrowser, immich-power-tools joined; vaultwarden
+# HOM-417: firefly, spliit, zdrowie, beets, filebrowser joined; vaultwarden
 # stays manual (owner decision in card vaultwarden: the password vault is deployed by hand);
 # its `[deploy]` component installs only the database copy script on pve (HOM-1710).
 stacks = ["homepage", "navidrome", "jellyfin", "paperless", "poczta", "ezviz-proxy", "wymiana", "glos", "pytania",
           "tailnet", "pocket-id", "immich", "metryki", "wud-krytyczne", "wiedza", "firefly", "spliit", "zdrowie",
-          "beets", "filebrowser", "immich-power-tools", "langfuse"]
+          "beets", "filebrowser", "langfuse", "gniazdo-101", "gniazdo-109", "gniazdo-110"]
 
 [asus]
 # asus-poweroff: the key and forced command of deploy/nightly-backup/pbs-poweroff; runs only
@@ -111,7 +113,8 @@ snapshot = true
 
 [targets.101]
 kind = "ct"          # docker (Homepage, Immich, Vaultwarden); night only (code)
-read_units = ["docker.service", "containerd.service", "unattended-upgrades.service"]
+read_units = ["docker.service", "containerd.service", "unattended-upgrades.service",
+              "porty-sso.service"]
 apt_upgrade = true
 snapshot = true
 
@@ -182,7 +185,8 @@ snapshot = true
 
 [targets.109]
 kind = "ct"          # krytyczne (HOM-359): Homepage, Gatus, Beszel, Pocket ID, Vaultwarden; night only (code)
-read_units = ["docker.service", "containerd.service", "unattended-upgrades.service"]
+read_units = ["docker.service", "containerd.service", "unattended-upgrades.service",
+              "panel-3000.service", "panel-3001.service"]
 apt_upgrade = true
 snapshot = true
 

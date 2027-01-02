@@ -12,6 +12,17 @@
 # the old service folders' events.yaml (removed in HOM-1457).
 domain: papers-and-money
 modules: [firefly, paperless, poczta, spliit]
+exports:
+  - firefly/firefly
+  - firefly/firefly-api
+  - paperless/convert-inbox
+  - paperless/paperless
+  - paperless/print-out
+  - paperless/scan-inbox
+  - paperless/terminy
+  - poczta/poczta
+  - poczta/odsiew
+  - spliit/spliit
 events:
   - name: finance.expense.shared
     context: finance

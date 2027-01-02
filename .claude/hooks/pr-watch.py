@@ -14,7 +14,8 @@ from) is fast-forwarded when it is clean (merged hooks and cards reach new sessi
 with their `mergeable` state (GitHub computes it lazily, so UNKNOWN is polled again on the next
 scan). A CONFLICTING PR whose branch has no session
 heartbeat in the last LIVE_MIN minutes is handed off (`.ai/platform/engine/handoff/kod/handoff --model sonnet`)
-once per state of main; a refused handoff is retried after RETRY_MIN. Renovate PRs are skipped.
+once per state of main; a refused handoff is retried after RETRY_MIN. Renovate PRs and PRs
+labelled `hold` (HOM-2207) are skipped.
 
 A push starts nothing (HOM-856): the PR timer's draft sweep makes a green draft ready and
 merge-guard starts reviews; `pr-powiadomienia po-ci` is a no-op kept for old hook copies.
@@ -213,10 +214,9 @@ def scan(now):
         return 1
     moved = state.get("main") not in (None, main)
     unknown = any(p.get("mergeable") == "UNKNOWN" for p in (state.get("prs") or {}).values())
-    if not (moved or unknown or state.get("main") is None or now - state.get("listed", 0) >= FULL_EVERY):
-        if orphans(state, read_json(os.path.join(STATE_DIR, "heartbeats.json"), {}), now):
-            handoff_orphans(state, now)  # retry a refused handoff without waiting for main
-            write_json(STATE, state)
+    # A due retry of a refused handoff lists again too: `hold` may be newer than the list (HOM-2207).
+    if not (moved or unknown or state.get("main") is None or now - state.get("listed", 0) >= FULL_EVERY
+            or orphans(state, read_json(os.path.join(STATE_DIR, "heartbeats.json"), {}), now)):
         return 0
     if moved:
         state["seq"] = state.get("seq", 0) + 1
@@ -227,10 +227,11 @@ def scan(now):
         except (RuntimeError, ValueError, KeyError, IndexError):
             state["last_merge"] = None
     prs = gh_json(["pr", "list", "--state", "open", "--limit", "50", "--json",
-                   "number,title,headRefName,mergeable,author"])
+                   "number,title,headRefName,mergeable,author,labels"])
     state["prs"] = {p["headRefName"]: {"number": p["number"], "title": p["title"][:100],
                                        "mergeable": p.get("mergeable") or "UNKNOWN",
-                                       "author": (p.get("author") or {}).get("login", "")}
+                                       "author": (p.get("author") or {}).get("login", ""),
+                                       "hold": any(l.get("name") == "hold" for l in p.get("labels") or [])}
                     for p in prs}
     state.update(main=main, listed=now)
     handoff_orphans(state, now)
@@ -291,11 +292,11 @@ def repair_moved_ref(path):
 
 
 def orphans(state, heartbeats, now):
-    """CONFLICTING PRs with no live session on their branch, not handed off for this main yet."""
+    """CONFLICTING PRs without `hold` and with no live session on their branch, not handed off for this main yet."""
     out = []
     tried = state.get("handoffs") or {}
     for branch, p in (state.get("prs") or {}).items():
-        if p["mergeable"] != "CONFLICTING" or p["author"] in SKIP_AUTHORS:
+        if p["mergeable"] != "CONFLICTING" or p["author"] in SKIP_AUTHORS or p.get("hold"):
             continue
         if now - heartbeats.get(branch, {}).get("ts", 0) < LIVE_MIN * 60:
             continue  # its session gets the note from the hook
@@ -320,7 +321,10 @@ def handoff_orphans(state, now):
                   # HOM-1884: a fix commit chained with `git push` after run_checks broke check_forma.
                   "Push only as `python3 .ai/platform/engine/checks/kod/check_forma.py commits && git push`, "
                   "after your last commit; wait for CI green, "
-                  "add a short Linear note. No new pr-review for a merge-only fix. Nothing else; then "
+                  "add a short Linear note. No new pr-review for a merge-only fix. "
+                  # HOM-2207: such an ask came for a head without a review and without its pre-merge step.
+                  "Leave no „Dla właściciela” merge ask and no label `czeka-na-właściciela` unless "
+                  "„Orca review” is PASS on the PR's current head SHA. Nothing else; then "
                   "stop." % (p["number"], branch, m.group(0), m.group(0)))
         try:
             r = run([HANDOFF, "--model", "sonnet", "--issue", m.group(0), "--domain", "conflict", prompt], cwd=REPO, timeout=120)

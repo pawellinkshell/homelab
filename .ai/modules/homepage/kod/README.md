@@ -222,7 +222,7 @@ Kopie plików sprzed wdrożenia w CT 101 mają sufiks `.bak-hom42`.
 | Lenovo PVE, ASUS PVE/PBS | [`update-report`](https://github.com/pawellinkshell/homelab/tree/main/.ai/infra/updates/update-report/kod) na hoście co godzinę: pakiety apt (z poprawkami bezpieczeństwa), wersje PVE/PBS, potrzeba restartu po nowym jądrze |
 | Systemy CT 101, 102, 103 | `update-report` na `pve`: `apt list --upgradable` w każdym uruchomionym kontenerze |
 | Aplikacje (jeden wiersz na stos w CT 101) | What's Up Docker w stosie Homepage: porównuje tagi działających obrazów z rejestrem |
-| AdGuard Home, Home Assistant OS | Wersja z `update-report` (`pct exec 102`, `qm agent 100`) i najnowsze wydanie z GitHuba |
+| AdGuard Home, Home Assistant OS | Wersja z `update-report` (`pct exec 102`; `vm.100` z `qm agent`, `hoststats` czyta też dawny klucz `homeassistant`) i najnowsze wydanie z GitHuba |
 
 **Pomarańczowy wiersz w kafelku „Aplikacje”** ([HOM-248](https://linear.app/pawel-linkshell-homelab/issue/HOM-248)) ma trzy możliwe przyczyny:
 
@@ -270,7 +270,7 @@ Zakładka „Audyt” ma tylko kafelki z linkami do `https://lab.home:3000/audyt
 | Beszel | [http://192.168.51.26:8160](http://192.168.51.26:8160) | CPU, RAM i sieć **każdego kontenera Dockera** w CT 101, 108, 109 i 110, z historią | „Kontenery CT 101” (Infrastruktura → Monitoring) |
 | Gatus | [http://192.168.51.26:8170](http://192.168.51.26:8170) | historia dostępności aplikacji, hostów, routera i DNS (sonda co 2 min) | „Dostępność usług” (Infrastruktura → Monitoring) |
 
-Oba działają w stosie Homepage w CT 109 „krytyczne” (`.ai/modules/homepage/kod/docker-compose.yml`, od [HOM-367](https://linear.app/pawel-linkshell-homelab/issue/HOM-367)), więc widać je także wtedy, gdy CT 101 stoi. Wdraża je `pve-op app-deploy homepage`, a obrazy aktualizuje Renovate (automatyczne scalanie jak reszta stosu). Część, która musi widzieć Dockera CT 101 (agent Beszela dla CT 101, WUD, `docker-socket-proxy`), jest w stosie `metryki` w CT 101; agenci dla CT 108, 109 i 110 są w stosach `bramka`, `homepage` i `langfuse`.
+Oba działają w stosie Homepage w CT 109 „krytyczne” (`.ai/modules/homepage/kod/docker-compose.yml`, od [HOM-367](https://linear.app/pawel-linkshell-homelab/issue/HOM-367)), więc widać je także wtedy, gdy CT 101 stoi. Wdraża je `pve-op app-deploy homepage`, a obrazy aktualizuje Renovate (automatyczne scalanie jak reszta stosu). WUD dla CT 101 jest w stosie `metryki`; agenci dla CT 101, 108, 109 i 110 są w stosach `gniazdo-101`, `bramka`, `gniazdo-109` i `gniazdo-110`.
 
 ### Beszel
 
@@ -278,13 +278,13 @@ Oba działają w stosie Homepage w CT 109 „krytyczne” (`.ai/modules/homepage
 
   | System w Beszelu | Gdzie działa agent | Adres, do którego łączy się hub |
   |---|---|---|
-  | CT 101 | stos `metryki` (`/opt/metryki`) | `192.168.51.12:45876` |
+  | CT 101 | stos `gniazdo-101` (`/opt/gniazdo-101`) | `192.168.51.12:45876` |
   | CT 108 | stos `bramka` (`/usr/local/lib/bramka`) | `192.168.51.25:45876` |
-  | CT 109 | stos `homepage` (`/opt/homepage`), obok huba | `beszel-agent:45876` przez sieć Dockera, port **nie** jest opublikowany w LAN |
-  | CT 110 | stos `langfuse` (`/opt/langfuse`) | `192.168.51.27:45876` |
+  | CT 109 | stos `gniazdo-109` (`/opt/gniazdo-109`), w tym samym CT co hub | `beszel-agent:45876` przez sieć Dockera `gniazdo-109-agent`, port **nie** jest opublikowany w LAN |
+  | CT 110 | stos `gniazdo-110` (`/opt/gniazdo-110`) | `192.168.51.27:45876` |
 
   CT 103, 104, 105 i 107 nie mają Dockera (Caddy w CT 107 i usługi CT 103/104 działają bez kontenerów), więc agentów tam nie ma. Powstanie nowy CT z Dockerem: agent w jego stosie, wpis w tej tabeli.
-- Agent przyjmuje tylko klucz huba (ten sam we wszystkich agentach). Hub łączy się po SSH; klucz huba leży w CT 109 w `/opt/homepage/beszel-data/id_ed25519`, a jego część publiczna (pierwsze dwa pola `id_ed25519.pub`) w pliku `beszel-agent.env` (`KEY=`, 600, poza repo, w nocnym `vzdump` CT) w katalogu stosu każdego agenta. Wzór: `beszel-agent.env.example` w `.ai/modules/metryki/kod`, `.ai/platform/engine/bramka/kod`, `.ai/modules/homepage/kod`, `.ai/modules/langfuse/kod`. Plik musi istnieć **przed** wdrożeniem stosu z agentem: bez `KEY` agent kończy się błędem i restartuje w pętli, a `pve-op app-deploy` (wymaga stanu `running` wszystkich usług) i `bramka.service` (`up --wait`) się nie udają.
+- Agent przyjmuje tylko klucz huba (ten sam we wszystkich agentach). Hub łączy się po SSH; klucz huba leży w CT 109 w `/opt/homepage/beszel-data/id_ed25519`, a jego część publiczna (pierwsze dwa pola `id_ed25519.pub`) w pliku `beszel-agent.env` (`KEY=`, 600, poza repo, w nocnym `vzdump` CT) w katalogu stosu każdego agenta. Wzór: `beszel-agent.env.example` w `.ai/infra/compute/gniazdo-101/kod`, `.ai/platform/engine/bramka/kod`, `.ai/infra/compute/gniazdo-109/kod`, `.ai/infra/compute/gniazdo-110/kod`. Plik musi istnieć **przed** wdrożeniem stosu z agentem: bez `KEY` agent kończy się błędem i restartuje w pętli, a `pve-op app-deploy` (wymaga stanu `running` wszystkich usług) i `bramka.service` (`up --wait`) się nie udają.
 - **Dodanie systemu w hubie** (jednorazowo na CT 108, 109, 110): Beszel → „Add System” → nazwa (np. „CT 109”), host z tabeli, port `45876`, klucz huba jest podany w oknie. Potem w panelu administratora PocketBase (`http://192.168.51.26:8160/_/`, konto huba) → kolekcja `systems` → wiersz systemu → pole `users` → dopisać konto `agent-e2e` (rola `readonly`), tak jak przy CT 101. Obrazy agenta aktualizuje Renovate (CT 101 i 109 także WUD; WUD nie widzi Dockera w CT 108 i 110).
 - Konto: `admin@homelab.home`. Hasło jest tylko w `/opt/homepage/beszel.env` (600) w CT 109. Odczyt w CT 109: `grep -m1 '^USER_PASSWORD=' /opt/homepage/beszel.env | cut -d= -f2-`. Beszel ma **dwa osobne konta** o tym samym adresie: zwykłe konto Beszela (strona `/`, kolekcja `users`) i administratora PocketBase (`/_/`). Hasło administratora PocketBase ustawia się na pve (dwa kroki, bo wklejone `read` łapie pusty Enter i pyta ponownie): `P=; while [ -z "$P" ]; do read -rsp 'Hasło: ' P; echo; done`, potem `pct exec 109 -- docker exec beszel /beszel superuser upsert admin@homelab.home "$P"; unset P`. Hasło zwykłego konta: `/_/` → kolekcja `users` → wiersz konta → Password i Password confirm → Save. Plik `beszel.env` działa tylko przy pierwszym starcie.
 - Agentów na hostach PVE nie ma (poza zakresem; hosty pokazuje `hoststats`).
@@ -303,7 +303,7 @@ Oba działają w stosie Homepage w CT 109 „krytyczne” (`.ai/modules/homepage
 
 Dane obu narzędzi leżą na dysku CT 109 (`/opt/homepage/beszel-data`, `gatus-data`), a dane agentów na dyskach ich CT (`beszel-agent-data` w stosach CT 101, 108, 109, 110); wszystkie te CT obejmuje nocny `vzdump`. Strata = tylko historia wykresów; konfiguracja Gatusa jest w repo.
 
-Pliki poza repo: `beszel.env` (pierwsze konto, wzór [`beszel.env.example`](beszel.env.example)), dane `beszel-data/` i `gatus-data/` (uid 1000); w CT 101 w `/opt/metryki`: `beszel-agent.env` (klucz publiczny huba, wzór [`beszel-agent.env.example`](../../metryki/kod/beszel-agent.env.example)) i `beszel-agent-data/`.
+Pliki poza repo: `beszel.env` (pierwsze konto, wzór [`beszel.env.example`](beszel.env.example)), dane `beszel-data/` i `gatus-data/` (uid 1000); w CT 101 w `/opt/gniazdo-101`: `beszel-agent.env` (klucz publiczny huba, wzór [`beszel-agent.env.example`](../../../infra/compute/gniazdo-101/kod/beszel-agent.env.example)) i `beszel-agent-data/`.
 
 ## Zrzuty panelu
 

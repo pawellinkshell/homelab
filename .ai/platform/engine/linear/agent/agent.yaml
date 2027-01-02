@@ -1,0 +1,25 @@
+# Unit `linear` (work tracker) service agent (HOM-2192). Class A (HOM-584): the agent merges it; its `mcp:` list narrows the session's MCP servers.
+# Context injection: .ai/platform/engine/handoff/kod/kontekst via .ai/orca/obszary.yaml.
+service: linear
+kind: service
+domain: agent-factory
+model: opus            # pinned (skill model-routing): the code archives issues on its own
+effort: medium
+context:
+  - .ai/platform/engine/linear/card.md
+  - .ai/platform/engine/linear/generated.md
+  - .ai/platform/policies/linear-tracking.md
+  - .ai/domains/agent-factory/domena.yaml
+workflows: [homelab-pr, pr-review]
+mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
+tools:
+  read:
+    - .ai/platform/engine/pr-flow/kod/linear get
+    - .ai/platform/engine/pr-flow/kod/linear list
+    - .ai/platform/engine/pr-flow/kod/linear archiwizuj-zakonczone  # dry run
+    - .ai/platform/engine/linear/kod/porzadek stan
+  host: []
+write_paths: [.ai/platform/engine/linear/kod/**, .ai/platform/engine/linear/skills/**, .ai/platform/engine/linear/card.md, .ai/platform/engine/linear/generated.md, .ai/platform/engine/triage/kod/**, .ai/platform/engine/triaz/kod/**, .ai/platform/engine/raport/kod/**, .ai/platform/engine/okf/kod/**]
+never:
+  - delete an issue, close one without proof, or archive an open one
+  - widen the archive rules outside a PR the owner merges

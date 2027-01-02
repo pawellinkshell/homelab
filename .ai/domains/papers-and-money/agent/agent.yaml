@@ -1,0 +1,6 @@
+# Write scope of the code of domain papers-and-money (HOM-2177). Read only by check K3
+# (.ai/platform/engine/pr-flow/kod/recenzja-b and automerge, at the PR base). Not a session agent:
+# kontekst and the hook macierz-akcji do not look here, so no role gains a path from it.
+service: papers-and-money
+kind: service
+write_paths: [.ai/domains/papers-and-money/kod/**]

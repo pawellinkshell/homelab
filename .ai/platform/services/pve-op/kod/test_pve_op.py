@@ -14,10 +14,12 @@ import json
 import os
 import random
 import re
+import subprocess
 import tempfile
 import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
@@ -295,7 +297,8 @@ class Fuzz(unittest.TestCase):
                  "--since", "--lines", "2h", "30m", "1d", "50", "999", "x", "pveop-x", "..",
                  "/etc", ";", "$(id)", "|", "&&", "`id`", "-f", "--help", "*", "\n", "\t", "'",
                  "a..b", "ssh.service", "sshd.service", "deploy", "deploy-diff", "pve-op",
-                 "claude-gate", "homepage", "Orca", "orca/x", *POL["deploy"]["components"],
+                 "claude-gate", "homepage", "Orca", "orca/x", "one-off", "one-off-diff", "one-off-rollback",
+                 *POL["deploy"]["components"],
                  "diag", "app-deploy", "app-diff", "mkdir-app", "asus-poweroff", "can-i", "ha-zdania",
                  "config", "disk", "storage", "snapshots", "docker", "sums", "immich", ".env",
                  "opt", *po.DIAG_WHAT, *POL["apps"]["stacks"]]
@@ -592,7 +595,8 @@ class CallerIsolation(MainBase):
     # one call per changing op; each is allowed by the policy lists at night
     CHANGES = ["app-deploy firefly", "app-rollback firefly", "app-remove-orphan firefly old", "deploy orca", "deploy-rollback orca",
                "run-unit pve update-report.service", "restart 104 caddy.service", "mkdir-app 101 new-app",
-               "snapshot 101 x", "apt-upgrade 101", "self-update", "ha-zdania", "asus-poweroff"]
+               "snapshot 101 x", "apt-upgrade 101", "self-update", "ha-zdania", "asus-poweroff",
+               "one-off old", "one-off-rollback old"]
     FIREFLY = """
 [callers.firefly]
 stacks = ["firefly"]
@@ -603,8 +607,9 @@ whole_ct = []
         super().setUp()
         self.set_mode("enforce")
         self.reached = []  # git-based ops are stubbed: only "did the call get past the check" matters
-        for name in ("app_deploy", "app_rollback", "app_orphans", "deploy", "deploy_rollback", "self_update", "ha_zdania"):
-            patch = mock.patch.object(po, name, side_effect=self.reach)
+        for name in ("app_deploy", "app_rollback", "app_orphans", "deploy", "deploy_rollback", "self_update", "ha_zdania",
+                     "one_off", "one_off_rollback"):
+            patch = mock.patch.object(po, name, side_effect=self.reach, create=True)
             patch.start()
             self.addCleanup(patch.stop)
         patch = mock.patch.object(po, "check_precondition", return_value=None)
@@ -862,6 +867,165 @@ class GateDecisions(MainBase):
         self.assertFalse(plan("gate-decisions --since 2026-11-09T10:00:00Z")["mutating"])
 
 
+class KernelErrors(MainBase):
+    """HOM-2247: kernel-errors --since reads kernel/NVMe errors from the journal and the trace on the USB disk."""
+
+    def setUp(self):
+        super().setUp()
+        self.trace = os.path.join(self.tmp.name, "kernel.log")
+        p = mock.patch.object(po, "KERNEL_TRACE", self.trace)
+        p.start()
+        self.addCleanup(p.stop)
+        self.now = dt.datetime(2026, 11, 9, 12, 0, tzinfo=dt.timezone.utc).astimezone().replace(tzinfo=None)
+        self.journal = b"2026-11-09T09:30:00+0000 pve kernel: veth up\n"
+        self.jrc, self.jerr = 0, b""
+        self.minutes()
+
+    def fake_run(self, argv, timeout, capture=False, env=None, text=True):
+        self.calls.append(argv)
+        return mock.Mock(returncode=self.jrc, stdout=self.journal, stderr=self.jerr)
+
+    def minutes(self, *extra, first=0, last=180, skip=()):
+        """A heartbeat a minute from 09:00Z + first to 09:00Z + last, plus extra lines."""
+        t0 = dt.datetime(2026, 11, 9, 9, 0)
+        rows = [(t0 + dt.timedelta(minutes=i)).strftime("%Y-%m-%dT%H:%M:%SZ # alive")
+                for i in range(first, last + 1) if i not in skip]
+        with open(self.trace, "w") as f:
+            f.write("".join(x + "\n" for x in sorted(rows + list(extra))))
+
+    def ke(self, since="2026-11-09T09:00:00Z"):
+        return self.main("kernel-errors", "--since", since, now=self.now)
+
+    def test_clean_run_says_what_was_read(self):
+        rc, out, err = self.ke()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("journal: read ok, 1 lines, 0 hits", out)
+        self.assertIn("trace: read ok, 181 lines, 0 hits, 0 starts, 0 gaps", out)
+        argv = self.calls[0]
+        self.assertIn("_TRANSPORT=kernel", argv)      # not -k: it implies -b and hides the nights before a reboot
+        self.assertIn("@%d" % dt.datetime(2026, 11, 9, 9, tzinfo=dt.timezone.utc).timestamp(), argv)
+        self.assertEqual(self.log()[-1]["mode"], "read")
+
+    def test_hits_from_both_sources_masked_and_only_since(self):
+        self.journal += (b"2026-11-09T09:40:00+0000 pve kernel: nvme nvme0: I/O timeout \xff\x1b[31m\n"
+                         b"2026-11-09T09:41:00+0000 pve kernel: Command line: nvme_core.x=0 tajne\n"
+                         b"2026-11-09T09:42:00+0000 pve kernel: Buffer I/O error 10.1.2.3 fe80::1 aa:bb:cc:dd:ee:ff "
+                         b"/srv/tajne.txt 123e4567-e89b-12d3-a456-426614174000 nqn.2014.tajne at 0000:01:00.0\n")
+        self.minutes("2026-11-09T09:50:00Z 3,1,2,-;pcieport AER: Uncorrectable (Fatal)",
+                     "2026-11-09T09:51:00Z # records lost", "2026-11-09T08:00:00Z 3,1,2,-;nvme stary")
+        rc, out, _ = self.ke()
+        self.assertEqual(rc, 0)                       # hits are a result, not a failure
+        self.assertIn("journal: read ok, 3 lines, 2 hits", out)
+        self.assertIn("2 hits, 0 starts", out)
+        self.assertIn("first 2026-11-09T09:00:00Z, last 2026-11-09T12:00:00Z\n", out)
+        for x in ("nvme nvme0: I/O timeout", "AER: Uncorrectable", "# records lost", "0000:01:00.0"):
+            self.assertIn(x, out)
+        for x in ("tajne", "stary", "10.1.2.3", "fe80", "aa:bb", "426614174000", "\x1b"):
+            self.assertNotIn(x, out)
+        self.assertTrue(out.isascii())
+
+    def test_output_is_bounded(self):
+        self.journal = b"".join(b"2026-11-09T09:%02d:00+0000 pve kernel: nvme %d %s\n" % (i, i, b"x" * 900)
+                                for i in range(50))
+        rc, out, _ = self.ke()
+        self.assertEqual(rc, 0)
+        self.assertIn("50 hits", out)
+        self.assertIn("last 20 of 50", out)
+        self.assertNotIn("nvme 29 ", out)
+        self.assertLess(max(map(len, out.splitlines())), 230)
+
+    def test_rotated_trace_gaps_and_starts(self):
+        self.minutes(first=0, last=60)
+        os.replace(self.trace, self.trace + ".1")
+        self.minutes("2026-11-09T10:30:00Z # start", first=90)
+        rc, out, _ = self.ke(since="2026-11-09T08:30:00Z")
+        self.assertEqual(rc, 0)
+        self.assertIn("1 starts, 2 gaps", out)
+        self.assertIn("gap 2026-11-09T08:30:00Z .. 2026-11-09T09:00:00Z (1800 s)", out)
+        self.assertIn("gap 2026-11-09T10:00:00Z .. 2026-11-09T10:30:00Z (1800 s)", out)
+
+    def test_a_source_that_cannot_be_read_is_never_a_clean_result(self):
+        def stale(): self.minutes(last=100)
+        def missing(): os.remove(self.trace)
+        def link():
+            os.replace(self.trace, self.trace + ".x")
+            os.symlink(self.trace + ".x", self.trace)
+        def fifo():
+            os.remove(self.trace)
+            os.mkfifo(self.trace)
+        def bad_rotated(): os.mkdir(self.trace + ".1")
+        def journal_rc(): self.jrc = 1
+        def too_many(): self.journal *= 3
+        for f in (stale, missing, link, fifo, bad_rotated, journal_rc, too_many):
+            with self.subTest(f.__name__), mock.patch.object(po, "KERNEL_MAX_LINES", 3):
+                f()
+                rc, out, err = self.ke()
+                self.assertEqual(rc, 1, out)
+                self.assertIn("INCOMPLETE", err)
+                self.assertIn("read FAILED", out)
+            for x in ("", ".1", ".x"):                # back to a good state for the next case
+                if os.path.isdir(self.trace + x):
+                    os.rmdir(self.trace + x)
+                elif os.path.lexists(self.trace + x):
+                    os.remove(self.trace + x)
+            self.minutes()
+            self.jrc, self.journal = 0, b"2026-11-09T09:30:00+0000 pve kernel: veth up\n"
+
+    def test_journal_timeout_still_reads_the_trace(self):
+        self.minutes("2026-11-09T09:50:00Z 3,1,2,-;nvme nvme0: fail")
+        with mock.patch.object(po, "run", side_effect=subprocess.TimeoutExpired(["journalctl"], 1)):
+            rc, out, err = self.ke()
+        self.assertEqual(rc, 1)
+        self.assertIn("nvme nvme0: fail", out)
+        self.assertIn("INCOMPLETE", err)
+
+    def test_skipped_journal_file_is_a_failed_read(self):
+        """journalctl exits 0 although it ignored a file: its hits are kept, the result is not clean."""
+        self.jerr = b"Journal file /var/log/journal/x is truncated, ignoring file.\n"
+        rc, out, err = self.ke()
+        self.assertEqual(rc, 1)
+        self.assertNotIn("journal: read ok", out)
+        self.assertRegex(out, r"journal: read partly, \d+ lines, \d+ hits")
+        self.assertRegex(out, "read FAILED, journal: .*is truncated, ignoring file")
+        self.assertIn("INCOMPLETE", err)
+        self.assertNotIn("/var/log", out + err)
+
+    def test_missing_journal_is_a_failed_read(self):
+        """Without any journal file journalctl exits 0 and only says so; -q would hide even that."""
+        self.journal, self.jerr = b"-- No entries --\n", b"No journal files were found.\n"
+        rc, out, err = self.ke()
+        self.assertEqual(rc, 1)
+        self.assertNotIn("journal: read ok", out)
+        self.assertIn("journal: read partly, 0 lines, 0 hits", out)
+        self.assertIn("read FAILED, journal: No journal files were found.", out)
+        self.assertIn("INCOMPLETE", err)
+        self.assertFalse({"-q", "--quiet"} & set(self.calls[0]))
+
+    def test_journalctl_marker_lines_are_not_entries(self):
+        self.journal = b"-- Boot 0123456789abcdef0123456789abcdef --\n" + self.journal
+        self.assertIn("journal: read ok, 1 lines, 0 hits", self.ke()[1])
+        self.journal = b"-- No entries --\n"                 # a journal without kernel lines since then
+        rc, out, _ = self.ke()
+        self.assertEqual(rc, 0)
+        self.assertIn("journal: read ok, 0 lines, 0 hits", out)
+
+    def test_only_a_bounded_date_is_accepted(self):
+        for args in ([], ["--since"], ["--since", "1d"], ["--since", "2026-11-09T09:00:00"], ["--lines", "5"],
+                     ["--since", "2026-11-09T09:00:00Z", "--lines", "5"], ["pve"],
+                     ["--since", "2026-11-09T12:00:01Z"], ["--since", "2026-10-09T09:00:00Z"],
+                     ["--since", "2026-13-09T09:00:00Z"]):
+            with self.subTest(args=args):
+                self.assertEqual(self.main("kernel-errors", *args, now=self.now)[0], 2)
+        self.assertEqual(self.calls, [])
+        rc, out, _ = self.main("can-i", "kernel-errors", "--since", "2026-11-09T09:00:00Z", now=self.now)
+        self.assertEqual(rc, 0)
+        self.assertIn("lane 0", out)
+
+    def test_refused_in_the_backup_window(self):
+        rc, _, _ = self.main("kernel-errors", "--since", "2026-11-08T09:00:00Z", now=dt.datetime(2026, 11, 9, 3, 0))
+        self.assertEqual(rc, 3)
+
+
 def manifest(targets, files):
     return {"targets": targets, "files": files}
 
@@ -975,6 +1139,69 @@ class ManifestValidation(unittest.TestCase):
         for comp in POL["deploy"]["components"]:
             po.validate_manifest(repo_manifest(comp), comp, POL)
 
+    def test_root_files_belong_to_one_component(self):
+        """HOM-2248 A2: a class B manifest cannot install a file the owner approves as class C."""
+        unit = "/etc/systemd/system/"
+        for target, comp, dest in (("103", "merge-guard", unit + "merge-guard.service"),
+                                   ("103", "merge-guard", unit + "merge-guard-ui.service"),
+                                   ("101", "docker", unit + "porty-sso.service"),
+                                   ("109", "krytyczne", unit + "panel-3000.service"),
+                                   ("109", "krytyczne", unit + "panel-3001.service"),
+                                   ("pve", "zapora-agentow", "/etc/pve/firewall/103.fw")):
+            self.assertIn(dest, [f["dest"] for f in repo_manifest(comp)["files"]])
+            self.assertEqual(repo_manifest(comp)["targets"], [target])
+            for path in [dest] + [dest + ".d/x.conf"] * dest.startswith(unit):
+                with self.subTest(path=path):
+                    po.validate_manifest(manifest([target], [fe(path)]), comp, POL, NIGHT)
+                    with self.assertRaisesRegex(po.Deny, comp):
+                        po.validate_manifest(manifest([target], [fe(path)]), "claude", POL, NIGHT)
+
+    def test_no_drop_in_for_many_units(self):
+        """HOM-2248 A2: systemd applies these directories to every unit with that prefix or type, so they
+        would pass by ROOT_FILES and PROTECTED_UNIT. Refused for every component, the owner too."""
+        for name in ("panel-.service", "porty-.service", "merge-.service", "merge-guard-.service",
+                     "pve-.service", "homelab-.timer", "panel-@.service", "panel-@1.2.service",
+                     "service", "timer"):
+            for comp, target in (("claude", "103"), ("merge-guard", "103")):
+                with self.subTest(name=name, comp=comp), self.assertRaises(po.Deny):
+                    po.validate_manifest(manifest([target], [fe(f"/etc/systemd/system/{name}.d/x.conf")]),
+                                         comp, POL, NIGHT)
+        po.validate_manifest(manifest(["103"], [fe("/etc/systemd/system/ct103-x@a-b.service.d/x.conf")]),
+                             "claude", POL, NIGHT)
+
+    # One path per allowed directory that could change how a ROOT_FILES unit runs without naming it:
+    # the other systemd search path, files other daemons load, and the one program name the firewall
+    # units look up in PATH (/usr/local/sbin comes first there).
+    AROUND = ("/usr/local/lib/systemd/system/merge-guard.service.d/x.conf",
+              "/usr/local/lib/systemd/system/panel-3000.service",
+              "/usr/local/lib/systemd/system/service.d/x.conf",
+              "/usr/local/lib/systemd/system-generators/x", "/usr/local/lib/tmpfiles.d/x.conf",
+              "/usr/local/lib/udev/rules.d/x.rules", "/usr/local/lib/new-dir/x",
+              "/usr/local/sbin/iptables", "/usr/local/bin/iptables")
+
+    def test_no_way_around_root_files(self):
+        """HOM-2248 A2: refused for every component."""
+        for dest in self.AROUND:
+            for comp in ("claude", "merge-guard"):
+                with self.subTest(dest=dest, comp=comp), self.assertRaises(po.Deny):
+                    po.validate_manifest(manifest(["103"], [fe(dest)]), comp, POL, NIGHT)
+
+    def test_nothing_else_under_etc_pve(self):
+        """HOM-2248 A3: 103.fw is one exact path, not a new allowed directory."""
+        for dest in ("/etc/pve/firewall/104.fw", "/etc/pve/firewall/cluster.fw", "/etc/pve/nodes/pve/host.fw",
+                     "/etc/pve/firewall/103.fw/x", "/etc/pve/priv/authorized_keys", "/etc/pve/lxc/103.conf"):
+            with self.subTest(dest=dest), self.assertRaises(po.Deny):
+                po.validate_manifest(manifest(["pve"], [fe(dest)]), "zapora-agentow", POL, NIGHT)
+
+    def test_agents_keep_the_way_to_pve_op(self):
+        """HOM-2248: without this rule CT 103 could not call deploy-rollback any more."""
+        d = po.katalog("zapora-agentow", lambda p: os.path.isdir(os.path.join(ROOT, p)))
+        path = os.path.join(ROOT, d, "103.fw")
+        if not os.path.exists(path):
+            self.skipTest("self-update copies only the manifests")
+        with open(path, encoding="utf-8") as f:
+            self.assertRegex(f.read(), r"(?m)^OUT ACCEPT -dest 192\.168\.51\.10 -p tcp -dport 22\b")
+
     def test_orca_requires_its_auth_env(self):
         """HOM-1612 A2: Caddy's orca-auth drop-in needs the owner-made env file."""
         self.assertIn("/etc/caddy/orca-auth.env", repo_manifest("orca")["requires"])
@@ -1036,7 +1263,7 @@ class DeployBase(unittest.TestCase):
         self.sh("git", "init", "-q", "--bare", po.REPO_DIR)
         self.calls, self.ct, self.failing = [], {}, set()
         self.dirs, self.links, self.state = {}, {}, {}
-        self.timeouts = []
+        self.timeouts, self.trees = [], {}
         self.services = ["homepage", "hoststats"]
         self.patches.append(mock.patch.object(po, "SLEEP", lambda s: None))
         self.patches[-1].start()
@@ -1065,9 +1292,22 @@ class DeployBase(unittest.TestCase):
         self.sh("git", "-C", self.src, "add", "-A")
         self.sh("git", "-C", self.src, "commit", "-q", "-m", "x")
 
+    def real_git(self, argv, timeout, capture, env, text):
+        """Real git, but `ls-tree -z <commit> -- <path>` is answered from one real recursive listing
+        of that commit: a commit never changes, and one test asks for hundreds of paths."""
+        if argv[2:4] != ["ls-tree", "-z"] or len(argv) != 7 or argv[6].endswith("/"):
+            return REAL_RUN(argv, timeout, capture, env, text)
+        commit, path = argv[4], argv[6]
+        if commit not in self.trees:
+            r = REAL_RUN([*argv[:3], "-r", "-t", "-z", commit], timeout, capture, env, text)
+            if r.returncode:
+                return r
+            self.trees[commit] = {row.partition("\t")[2]: row + "\0" for row in r.stdout.split("\0") if row}
+        return subprocess.CompletedProcess(argv, 0, self.trees[commit].get(path, ""), "")
+
     def fake_run(self, argv, timeout, capture=False, env=None, text=True):
         if argv[0] == "git":
-            return REAL_RUN(argv, timeout, capture, env, text)
+            return self.real_git(argv, timeout, capture, env, text)
         self.calls.append(argv)
         self.timeouts.append(timeout)
         out, rc = "", 0
@@ -1140,6 +1380,56 @@ class DeployBase(unittest.TestCase):
 
     def host(self, dest):
         return os.path.join(po.HOST_ROOT, dest.lstrip("/"))
+
+    def test_firewall_file_on_pmxcfs(self):
+        """HOM-2248 A3: /etc/pve refuses chown to root:root and every mode but 0640."""
+        dest, src = "/etc/pve/firewall/103.fw", ".ai/platform/engine/zapora-agentow/kod/"
+        os.makedirs(os.path.dirname(self.host(dest)))
+        with open(self.host(dest), "w") as f:
+            f.write("old\n")
+        os.chmod(self.host(dest), 0o640)
+        self.commit({src + "manifest.json": manifest(["pve"], [fe(dest, src="103.fw", mode="0640")]),
+                     src + "103.fw": "new\n"})
+        real = os.fchmod
+
+        def fchmod(fd, mode):
+            if mode != 0o640:
+                raise PermissionError(1, "pmxcfs")
+            real(fd, mode)
+        with mock.patch.object(os, "geteuid", return_value=0), mock.patch.object(os, "fchmod", fchmod), \
+                mock.patch.object(os, "fchown", side_effect=PermissionError(1, "pmxcfs")):
+            rc, out = self.main("deploy", "zapora-agentow")
+            self.assertEqual(rc, 0, out)
+            with open(self.host(dest)) as f:
+                self.assertEqual(f.read(), "new\n")
+            self.assertIn("nothing to do", self.main("deploy-diff", "zapora-agentow")[1])
+            rc, out = self.main("deploy-rollback", "zapora-agentow")
+            self.assertEqual(rc, 0, out)
+        with open(self.host(dest)) as f:
+            self.assertEqual(f.read(), "old\n")
+        self.assertEqual(self.calls, [])   # no unit touched: pve-firewall reads the file itself
+
+    def test_rollback_record_cannot_name_a_foreign_root_file(self):
+        """HOM-2248 A2: the same refusal when a record, not a manifest, names the file."""
+        self.ur_commit()
+        self.assertEqual(self.main("deploy", "update-report")[0], 0)
+        d = os.path.join(po.BACKUP_DIR, "update-report")
+        path = os.path.join(d, sorted(os.listdir(d))[-1], "files.json")
+        with open(path) as f:
+            record = json.load(f)
+        for dest, why in (("/etc/pve/firewall/103.fw", "only zapora-agentow"),
+                          ("/etc/systemd/system/panel-3000.service.d/x.conf", "only krytyczne"),
+                          ("/etc/systemd/system/panel-.service.d/x.conf", "every unit with this prefix"),
+                          ("/etc/systemd/system/merge-guard-.service.d/x.conf", "every unit with this prefix"),
+                          *((d, "outside the allowed directories or on the deny list")
+                            for d in ManifestValidation.AROUND)):
+            with self.subTest(dest=dest):
+                record["files"][0]["dest"] = dest
+                with open(path, "w") as f:
+                    json.dump(record, f)
+                rc, out = self.main("deploy-rollback", "update-report")
+                self.assertEqual(rc, 3, out)
+                self.assertIn(why, out)
 
     UR = {"targets": ["pve"], "files": [
         fe("/usr/local/sbin/update-report", src="update-report", mode="0755"),
@@ -2302,7 +2592,7 @@ class AppDeploy(DeployBase):
         rc, out = self.main("app-rollback", "zdrowie", now=later)
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.ct[("101", "/opt/zdrowie/Dockerfile")][0], b"FROM a\n")
-        self.assertEqual(self.compose()[:3], [["config", "-q"], ["build", "--pull", "zbieracz"],
+        self.assertEqual(self.compose()[:4], [["config", "-q"], ["config", "--services"], ["build", "--pull", "zbieracz"],
                                               ["up", "-d"]])
         # a failed build stops before up -d and points at app-rollback
         zd(dockerfile="FROM c\n", compose="services: {a: {}}\n")
@@ -2364,7 +2654,8 @@ class AppDeploy(DeployBase):
                          (b"- old\n", "0640", "1000"))
         self.assertNotIn(("101", "/opt/homepage/docker-compose.yml"), self.ct)
         self.assertNotIn(("101", "/opt/homepage/hoststats/hoststats.py"), self.ct)
-        self.assertEqual(self.compose(), [["config", "-q"], ["up", "-d"], ["restart", "hoststats"],
+        self.assertEqual(self.compose(), [["config", "-q"], ["config", "--services"], ["up", "-d"],
+                                          ["restart", "hoststats"],
                                           ["ps", "-a", "--format", "{{.Service}} {{.State}}"]])
         self.assertEqual(self.last()["msg"], "rolled back")
         # only once: the next call does not go further back
@@ -2746,6 +3037,7 @@ class SelfUpdate(DeployBase):
         for name in POL["deploy"]["components"] + POL["apps"]["stacks"]:
             files[f"deploy/{name}/manifest.json"] = repo_manifest(name)
         self.commit(files)
+        layouts = {}
         for moved in ((), ("unattended-upgrades", "homepage")):
             for name in moved:
                 self.sh("git", "-C", self.src, "rm", "-q", f"deploy/{name}/manifest.json")
@@ -2755,11 +3047,17 @@ class SelfUpdate(DeployBase):
                    for n, _, _ in po.SELF_FILES}
             manifests = po.self_manifests(commit, new[f"{KOD}/policy.toml"])
             self.assertEqual(sum(p.startswith(".ai/") for p in manifests), len(moved))
-            with self.subTest(moved=moved), mock.patch.object(po, "run", REAL_RUN):
-                ok, tail = po.self_tests(new, po.blob(commit, f"{KOD}/{po.SELF_TESTS}"),
-                                         manifests, f"{KOD}/{po.SELF_TESTS}")
+            layouts[moved] = (new, po.blob(commit, f"{KOD}/{po.SELF_TESTS}"),
+                              manifests, f"{KOD}/{po.SELF_TESTS}")
+        # both layouts at once; the temp copy is named after the pid, so each thread needs its own
+        with mock.patch.object(po, "run", REAL_RUN), \
+                mock.patch.object(os, "getpid", threading.get_ident), ThreadPoolExecutor(2) as pool:
+            results = {moved: pool.submit(po.self_tests, *args) for moved, args in layouts.items()}
+        for moved, result in results.items():
+            with self.subTest(moved=moved):
+                ok, tail = result.result()
                 self.assertTrue(ok, tail)
-                self.assertIn("skipped=3", tail)
+                self.assertIn("skipped=7", tail)
 
 
 def load_stosy():
@@ -2842,6 +3140,11 @@ class StackDir(DeployBase):
                     symlinks=[(".ai/modules/update-report/kod", "../../../deploy/update-report"),
                               (".ai/modules/smoke", "../../deploy/smoke")])
         commit = po.fetch_main()
+        for path in (".ai/modules/update-report/kod", ".ai/modules/smoke", ".ai/modules/smoke/kod", "deploy/smoke/kod",
+                     ".ai/modules/glances/kod", "deploy/update-report/update-report", "deploy", "none"):
+            argv = ["git", f"--git-dir={po.REPO_DIR}", "ls-tree", "-z", commit, "--", path]
+            self.assertEqual(self.fake_run(argv, 60, True, po.GIT_ENV).stdout,    # the listing answers as git does
+                             REAL_RUN(argv, 60, True, po.GIT_ENV).stdout, path)
         stosy = load_stosy() if os.path.isfile(STOSY) else None
         for name in ("update-report", "glances", "smoke"):
             self.assertEqual(po.stack_dir(commit, name), f"deploy/{name}")
@@ -3007,8 +3310,8 @@ class WiringFiles(DeployBase):
             self.assertEqual(katalog(name, {d}.__contains__), d)
 
 
-class WiringLifecycle(DeployBase):
-    """HOM-2149: a wiring file gone from the repo; HOM-2148: restart of the service that reads one."""
+class StackLifecycle(DeployBase):
+    """Helpers: a stack whose files in the repo change between operations."""
 
     KOD, WIRING = ".ai/modules/homepage/kod/", ".ai/domains/_spiecie/homepage/"
     ROOT = "/opt/homepage/"
@@ -3044,6 +3347,10 @@ class WiringLifecycle(DeployBase):
 
     def record(self):
         return po.read_wiring("homepage", "101")
+
+
+class WiringLifecycle(StackLifecycle):
+    """HOM-2149: a wiring file gone from the repo; HOM-2148: restart of the service that reads one."""
 
     def delivered_then_removed(self, **manifest):
         self.put({"docker-compose.override.yml": "services: {a: 1}\n", "potrzeby.json": "[]\n"})
@@ -3238,6 +3545,151 @@ class WiringLifecycle(DeployBase):
             self.assertEqual([c for c in self.compose() if c[0] == "restart"], want)
 
 
+class ManifestLifecycle(StackLifecycle):
+    """HOM-2180: a plain file struck from the manifest of a stack."""
+
+    X = ("101", "/opt/homepage/conf/x.json")
+    NAME = "101:/opt/homepage/conf/x.json"
+    BOTH = ("docker-compose.yml", "conf/x.json")
+
+    def struck(self, **manifest):
+        self.put({}, own=self.BOTH)
+        self.op("app-deploy", "homepage")
+        self.put({}, **manifest)
+
+    def last_deploy(self):
+        return po.read_last("homepage", "101")
+
+    def test_2180_a1_a2_drift_names_a_struck_file(self):
+        self.struck()
+        self.assertIn(self.X[1], self.op("drift"))
+        row = self.row()
+        self.assertEqual((row["state"], row["files"], row["removed"]), ("differs", [self.NAME], [self.NAME]))
+        self.assertIsNotNone(row["oldest"])
+
+    def test_2180_a2_file_that_stays_in_the_repo_is_dated_by_the_manifest(self):
+        self.put({}, own=self.BOTH)
+        self.op("app-deploy", "homepage")
+        env = {"GIT_COMMITTER_DATE": "2030-01-02T03:04:05+00:00"}
+        with mock.patch.dict(GIT_TEST_ENV, env):
+            self.commit({self.KOD + "manifest.json": {"ct": "101", "files": [ae("docker-compose.yml")]}})
+        row = self.row()
+        self.assertEqual(row["files"], [self.NAME])
+        self.assertTrue(row["oldest"].startswith("2030-01-02"), row["oldest"])
+
+    def test_2180_a3_deploy_removes_it_and_rollback_brings_it_back(self):
+        self.struck()
+        self.assertIn(self.X[1], self.op("app-diff", "homepage"))
+        self.assertIn(self.X, self.ct)
+        self.op("app-deploy", "homepage")
+        self.assertNotIn(self.X, self.ct)
+        self.assertEqual(self.row()["state"], "ok")
+        self.op("app-rollback", "homepage")
+        self.assertEqual(self.ct[self.X], (b"services: {}\n", "0644", "1000"))
+        self.assertEqual(self.row()["files"], [self.NAME])
+        self.op("app-deploy", "homepage")
+        self.assertNotIn(self.X, self.ct)
+
+    def test_2180_a3_changed_file_stays_and_is_named_until_it_is_gone(self):
+        for changed in ((b"by hand\n", "0644", "1000"), (b"services: {}\n", "0600", "1000")):
+            with self.subTest(changed=changed):
+                self.struck()
+                self.ct[self.X] = changed
+                for _ in range(2):
+                    self.assertRegex(self.op("app-deploy", "homepage"), r"kept +/opt/homepage/conf/x\.json")
+                    self.assertEqual(self.ct[self.X], changed)
+                    self.assertEqual(self.row()["files"], [self.NAME])
+                del self.ct[self.X]
+                self.op("app-deploy", "homepage")
+                self.assertEqual(self.last_deploy()["kept"], {})
+                self.assertEqual(self.row()["state"], "ok")
+
+    def test_2180_a3_deploy_from_before_the_upgrade_is_read_from_its_backup(self):
+        # no record in the state: the commit comes from files.json of the newest deploy not rolled back
+        self.struck()
+        os.unlink(po.state_file("wiring.json"))
+        self.assertEqual(self.row()["files"], [self.NAME])
+        self.op("app-deploy", "homepage")
+        self.assertNotIn(self.X, self.ct)
+        self.op("app-rollback", "homepage")
+        os.unlink(po.state_file("wiring.json"))
+        self.assertEqual(self.row()["files"], [self.NAME])
+
+    def test_2180_a3_deploy_without_changes_counts_as_deployed(self):
+        self.ct[self.X] = (b"services: {}\n", "0644", "1000")
+        self.ct[("101", self.ROOT + "docker-compose.yml")] = (b"services: {}\n", "0644", "1000")
+        self.put({}, own=self.BOTH)
+        self.assertIn("nothing to do", self.op("app-deploy", "homepage"))
+        self.put({})
+        self.op("app-deploy", "homepage")
+        self.assertNotIn(self.X, self.ct)
+
+    def test_2180_a3_failed_deploy_puts_it_back(self):
+        for failing in ("config -q", "rm -f -- " + self.X[1]):
+            with self.subTest(failing=failing):
+                self.struck()
+                before = self.last_deploy()
+                self.failing = {failing}
+                self.op("app-deploy", "homepage", rc=1)
+                self.failing = set()
+                self.assertEqual(self.ct[self.X], (b"services: {}\n", "0644", "1000"))
+                self.assertEqual(self.last_deploy(), before)
+
+    def test_2180_a3_shadow_and_never_deployed_remove_nothing(self):
+        self.put({}, own=self.BOTH)
+        self.put({})
+        self.ct[self.X] = (b"services: {}\n", "0644", "1000")
+        with open(po.MODE_FILE, "w") as f:
+            f.write("shadow\n")
+        self.op("app-deploy", "homepage")
+        self.assertEqual(self.last_deploy(), {"commit": None, "kept": {}})
+        with open(po.MODE_FILE, "w") as f:
+            f.write("enforce\n")
+        self.op("app-deploy", "homepage")
+        self.assertIn(self.X, self.ct)
+
+    def test_2180_a3_broken_record_removes_nothing(self):
+        self.struck()
+        for last in (1, {"commit": "--all", "kept": {}}, {"commit": None, "kept": []},
+                     {"commit": None, "kept": {"/opt/inny/a": "0" * 40, self.ROOT + ".env": "0" * 40}}):
+            with self.subTest(last=last):
+                with mock.patch.object(po, "BACKUP_DIR", self.tmp_missing()):
+                    po.write_state("wiring.json", {"homepage": {"ct": "101", "files": {}, "last": last}})
+                    self.assertEqual(self.last_deploy(), {"commit": None, "kept": {}})
+                    self.assertEqual(self.row()["state"], "ok")
+
+    def tmp_missing(self):
+        return os.path.join(os.path.dirname(po.BACKUP_DIR), "brak")
+
+    def test_2180_restart_of_the_reader_only_while_the_service_exists(self):
+        for service, want in (
+                ("hoststats", [["build", "--pull", "hoststats"], ["restart", "hoststats"]]), ("zniknela", [])):
+            with self.subTest(service=service):
+                self.commit({self.KOD + "manifest.json": {"ct": "101", "files": [
+                    ae("docker-compose.yml"), ae("conf/x.json")]}, self.KOD + "docker-compose.yml": "services: {}\n",
+                    self.KOD + "conf/x.json": "{}\n"})
+                self.op("app-deploy", "homepage")
+                self.commit({self.KOD + "manifest.json": {"ct": "101", "files": [
+                    ae("docker-compose.yml"), ae("conf/x.json", restart=[service], build=[service])]}})
+                self.op("app-deploy", "homepage")
+                self.put({})
+                self.op("app-deploy", "homepage")
+                self.assertNotIn(self.X, self.ct)
+                self.assertEqual([c for c in self.compose() if c[0] in ("build", "restart")], want)
+                self.op("app-rollback", "homepage")          # the restored compose lacks it as well
+                self.assertIn(self.X, self.ct)
+                self.assertEqual([c for c in self.compose() if c[0] in ("build", "restart")], want)
+
+    def test_2180_file_that_moves_to_the_wiring_stays(self):
+        name = "docker-compose.override.yml"
+        self.put({}, own=("docker-compose.yml", name))
+        self.op("app-deploy", "homepage")
+        self.put({name: "services: {}\n"})
+        self.assertIn("nothing to do", self.op("app-deploy", "homepage"))
+        self.assertIn(self.FILE, self.ct)
+        self.assertEqual(self.row()["state"], "ok")
+
+
 class Orphans(DeployBase):
     """HOM-2146 A4: app-orphans lists, app-remove-orphan removes containers of services gone from compose."""
 
@@ -3363,7 +3815,7 @@ class HaZdania(DeployBase):
 
     def fake_run(self, argv, timeout, capture=False, env=None, text=True):
         if argv[0] == "git":
-            return REAL_RUN(argv, timeout, capture, env, text)
+            return self.real_git(argv, timeout, capture, env, text)
         self.calls.append(argv)
         out, rc = "", 0
         if argv[:4] == ["qm", "guest", "exec", po.HA_VM]:
@@ -3469,6 +3921,308 @@ class HaZdania(DeployBase):
         self.assertEqual(rc, 1, out)
         self.assertIn("HA not restarted", out)
         self.assertFalse(any("docker" in c for c in self.calls))
+
+
+class OneOff(DeployBase):
+    """HOM-2249: one-off steps from jednorazowe.json. The guest is a temp directory: realpath, find,
+    cp and mv really run, with /opt moved below it."""
+    LIST = f"{KOD}/jednorazowe.json"
+    OLD, NEW = "/opt/immich-power-tools", "/opt/immich/power-tools.env"
+    REMOVE = {"ct": "101", "action": "remove", "src": OLD}
+    COPY = {"ct": "101", "action": "copy", "src": "/opt/metryki/agent-data", "dest": "/opt/gniazdo-101/agent-data"}
+
+    def setUp(self):
+        super().setUp()
+        self.guest = os.path.realpath(self.d) + "/guest"
+        self.cut = ()                        # commands that fail, by program name
+        for path, text in {self.OLD + "/power-tools.env": "KEY=TAJNE\n", self.OLD + "/docker-compose.yml": "x\n",
+                           self.NEW: "KEY=TAJNE\n", "/opt/metryki/agent-data/a/id": "TAJNE2",
+                           "/opt/metryki/agent.env": "KEY=TAJNE\n", "/opt/gniazdo-101/x": "x"}.items():
+            self.put(path, text)
+        os.chmod(self.at(self.NEW), 0o600)
+        self.steps(**{"old-tools": self.REMOVE, "agent-data": self.COPY})
+
+    def steps(self, **steps):
+        self.commit({self.LIST: steps})
+
+    def at(self, path):
+        return self.guest + path
+
+    def put(self, path, text="x"):
+        os.makedirs(os.path.dirname(self.at(path)), exist_ok=True)
+        with open(self.at(path), "w") as f:
+            f.write(text)
+
+    def tree(self):
+        """{path: content} of the guest, links as their target."""
+        out = {}
+        for root, dirs, files in os.walk(self.guest):
+            for n in dirs + files:
+                p = os.path.join(root, n)
+                out[p[len(self.guest):]] = os.readlink(p) if os.path.islink(p) else None
+                if os.path.isfile(p) and not os.path.islink(p):
+                    with open(p) as f:
+                        out[p[len(self.guest):]] = f.read()
+        return out
+
+    def fake_run(self, argv, timeout, capture=False, env=None, text=True):
+        if argv[:2] != ["pct", "exec"]:
+            return super().fake_run(argv, timeout, capture, env, text)
+        self.calls.append(argv)
+        cmd = list(argv[4:])
+        if set(self.cut) & set(cmd):
+            return subprocess.CompletedProcess(argv, 1, "" if text else b"", "" if text else b"")
+        if cmd[0] == "install":              # the tests are not root
+            cmd = [x for i, x in enumerate(cmd) if x not in ("-o", "-g") and cmd[i - 1] not in ("-o", "-g")]
+        cmd = [self.guest + x if x == "/opt" or x.startswith("/opt/") else x for x in cmd]
+        r = REAL_RUN(cmd, timeout, True, {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}, False)
+        out = r.stdout.replace(self.guest.encode(), b"")
+        return subprocess.CompletedProcess(argv, r.returncode, out.decode() if text else out, "")
+
+    def go(self, *args, now=NIGHT):
+        return self.main(*args, now=now)
+
+    def refused(self, *args, why, rc=3, now=NIGHT):
+        before = self.tree()
+        got, out = self.go(*args, now=now)
+        self.assertEqual(got, rc, out)
+        self.assertIn(why, out)
+        self.assertEqual(self.tree(), before)
+
+    # A1
+    def test_a1_runs_only_a_named_step_of_main(self):
+        rc, out = self.go("one-off", "agent-data")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.tree()["/opt/gniazdo-101/agent-data/a/id"], "TAJNE2")
+        self.assertEqual(self.tree()["/opt/metryki/agent-data/a/id"], "TAJNE2")
+        self.assertIn(self.OLD, self.tree())                  # the other step did not run
+        self.assertEqual((self.last()["target"], self.last()["decision"]), ("101", "executed"))
+        self.refused("one-off", "nie-ma", why="no step nie-ma")
+        for op in ("one-off", "one-off-diff", "one-off-rollback"):
+            for args in ((self.OLD,), ("old-tools", "/opt/x"), ("rm", "-rf"), ("../x",), (), ("old-tools;id",)):
+                with self.subTest(op=op, args=args):
+                    self.refused(op, *args, why="usage", rc=2)
+
+    # A2
+    def test_a2_list_is_class_c(self):
+        path = os.path.join(ROOT, ".ai/platform/engine/pr-flow/kod/automerge")
+        if not os.path.isfile(path):
+            self.skipTest("self-update temp copy has no automerge")
+        loader = importlib.machinery.SourceFileLoader("automerge_klasy", path)
+        am = importlib.util.module_from_spec(importlib.util.spec_from_loader("automerge_klasy", loader))
+        loader.exec_module(am)
+        self.assertEqual(am.classify(self.LIST), "C")
+
+    def test_a2_steps_of_the_repo_are_valid(self):
+        path = os.path.join(HERE, "jednorazowe.json")
+        if not os.path.isfile(path):
+            self.skipTest("self-update copies no step list")
+        with open(path) as f:
+            steps = json.load(f)
+        for name in steps:
+            with self.subTest(step=name):
+                po.one_off_step(steps, name, POL)
+
+    def test_a2_validation(self):
+        ok = [self.REMOVE, self.COPY, {**self.REMOVE, "src": "/opt/homepage/hoststats-data/stan/spliit", "ct": "109"},
+              {**self.REMOVE, "ct": "109", "src": "/opt/vaultwarden/docker-compose.yml.bak-pr1654"},
+              {**self.COPY, "src": self.OLD + "/power-tools.env", "dest": self.NEW},
+              {**self.REMOVE, "not_before": "2027-01-05", "same_as": {"power-tools.env": self.NEW}}]
+        for step in ok:
+            with self.subTest(ok=step):
+                self.assertEqual(po.one_off_step({"x": step}, "x", POL), step)
+        bad = [[], {}, {**self.REMOVE, "action": "run"}, {**self.REMOVE, "command": "id"}, {**self.REMOVE, "dest": "/opt/immich/x"},
+               {k: v for k, v in self.COPY.items() if k != "dest"}, {**self.COPY, "same_as": {"a": self.NEW}},
+               {**self.REMOVE, "not_before": "jutro"}, {**self.REMOVE, "not_before": "2027-02-30"},
+               {**self.REMOVE, "same_as": {"../x": self.NEW}}, {**self.REMOVE, "same_as": {"a": "/etc/shadow"}}]
+        bad += [{**self.REMOVE, "ct": ct} for ct in ("103", "100", "pve", 101, None)]
+        bad += [{**self.REMOVE, "src": src} for src in (
+            "/opt", "/opt/", "/", "/etc/passwd", "/opt/immich", "/opt/immich/", "/opt/immich/../x", "/opt/immich/./x",
+            "/opt/immich//x", "/opt/containerd", "/opt/nieznany/x", "/opt/immich/*", "/opt/immich/a b", "opt/immich/x",
+            "/opt/immich/x\n", "/opt/.pve-op-one-off/x", "/opt/vaultwarden", "/opt/vaultwarden/vw-data", None)]
+        bad += [{**self.REMOVE, "ct": "109", "src": "/opt/vaultwarden/" + x} for x in
+                ("docker-compose.yml", ".env", "vw-data/db.sqlite3", "docker-compose.yml.bak/x")]
+        bad += [{**self.REMOVE, "ct": "109"}]                 # a former stack only in its own CT
+        bad += [{**self.COPY, "dest": d} for d in ("/opt/gniazdo-101", self.OLD + "/x", "/etc/cron.d/x", "/opt/metryki/agent-data",
+                                                   "/opt/metryki/agent-data/a/b")]
+        bad += [{**self.COPY, "src": "/opt/metryki"},
+                {**self.COPY, "ct": "109", "src": "/opt/vaultwarden/docker-compose.yml.bak-1", "dest": "/opt/homepage/x"}]
+        for step in bad:
+            with self.subTest(bad=step):
+                self.assertRaises(po.Deny, po.one_off_step, {"x": step}, "x", POL)
+
+    def test_a2_links_are_refused(self):
+        os.symlink(self.at("/opt/metryki"), self.at("/opt/immich/link"))
+        self.put("/etc/x")
+        os.symlink("/nie-ma", self.at("/opt/gniazdo-101/dangling"))
+        os.symlink(self.at("/etc"), self.at("/opt/gniazdo-101/etc"))
+        self.steps(a={**self.REMOVE, "src": "/opt/immich/link"}, b={**self.REMOVE, "src": "/opt/immich/link/agent.env"},
+                   c={**self.COPY, "dest": "/opt/gniazdo-101/dangling"}, d={**self.COPY, "dest": "/opt/gniazdo-101/etc/new"})
+        for name in "abcd":
+            with self.subTest(step=name):
+                self.refused("one-off", name, why="link")
+
+    # A3
+    def test_a3_second_call_changes_nothing_and_says_when(self):
+        for name in ("old-tools", "agent-data"):
+            with self.subTest(step=name):
+                self.assertEqual(self.go("one-off", name)[0], 0)
+                before = self.tree()
+                for op in ("one-off", "one-off-diff"):
+                    rc, out = self.go(op, name, now=NIGHT + dt.timedelta(days=1))
+                    self.assertEqual(rc, 0, out)
+                    self.assertIn("already done 2026-11-09 23:30", out)
+                    self.assertEqual(self.tree(), before)
+
+    def test_a3_a_used_name_cannot_carry_another_step(self):
+        self.go("one-off", "old-tools")
+        self.steps(**{"old-tools": {**self.REMOVE, "src": "/opt/metryki/agent.env"}})
+        self.refused("one-off", "old-tools", why="another step")
+
+    def test_a3_broken_record_is_not_a_fresh_start(self):
+        self.go("one-off", "old-tools")
+        with open(po.state_file("one-off/old-tools.json"), "w") as f:
+            f.write("{")
+        for op in ("one-off", "one-off-rollback"):
+            self.refused(op, "old-tools", why="record")
+
+    # A4
+    def test_a4_remove_moves_to_the_copy_and_rollback_brings_it_back(self):
+        before = self.tree()
+        rc, out = self.go("one-off", "old-tools")
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn(self.OLD, self.tree())
+        kept = po.ONE_OFF_TRASH + "/old-tools-20261109-233000"
+        self.assertEqual(self.tree()[kept + "/power-tools.env"], "KEY=TAJNE\n")
+        self.assertIn(kept, out)
+        self.assertEqual(os.stat(self.at(po.ONE_OFF_TRASH)).st_mode & 0o777, 0o700)
+        self.assertEqual(self.go("one-off-rollback", "old-tools")[0], 0)
+        after = self.tree()
+        self.assertIsNone(after.pop(po.ONE_OFF_TRASH))
+        self.assertEqual(after, before)
+        self.refused("one-off-rollback", "old-tools", why="not been run")
+        self.assertEqual(self.go("one-off", "old-tools", now=NIGHT + dt.timedelta(minutes=1))[0], 0)  # may run again
+
+    def test_a4_copy_refuses_an_existing_dest_and_rollback_takes_it_away(self):
+        self.steps(env={**self.COPY, "src": self.NEW, "dest": "/opt/gniazdo-101/p.env"}, x={**self.COPY, "dest": "/opt/gniazdo-101/x"})
+        self.refused("one-off", "x", why="exists")
+        self.assertEqual(self.go("one-off", "env")[0], 0)
+        self.assertEqual(os.stat(self.at("/opt/gniazdo-101/p.env")).st_mode & 0o777, 0o600)
+        self.put("/opt/gniazdo-101/p.env", "changed since")
+        self.assertEqual(self.go("one-off-rollback", "env")[0], 0)
+        self.assertNotIn("/opt/gniazdo-101/p.env", self.tree())
+        self.assertIn("changed since", self.tree().values())   # kept, not deleted
+        self.assertIn(self.NEW, self.tree())
+
+    def test_a4_rollback_never_overwrites(self):
+        self.go("one-off", "old-tools")
+        self.put(self.OLD + "/nowy")
+        self.refused("one-off-rollback", "old-tools", why="exists again")
+
+    def test_a4_a_failed_step_is_undone_by_rollback(self):
+        before = self.tree()
+        for name, prog in (("agent-data", "cp"), ("agent-data", "mv"), ("old-tools", "mv")):
+            with self.subTest(step=name, fails=prog):
+                self.cut = (prog,)
+                rc, out = self.go("one-off", name)
+                self.assertEqual(rc, 1, out)
+                self.assertIn("one-off-rollback " + name, out)
+                self.cut = ()
+                self.refused("one-off", name, why="did not finish")
+                rc, out = self.go("one-off-rollback", name)
+                self.assertEqual(rc, 0, out)
+                after = self.tree()
+                after.pop(po.ONE_OFF_TRASH)
+                self.assertEqual(after, before)
+
+    def test_a4_rollback_needs_a_running_ct(self):
+        self.go("one-off", "agent-data")
+        self.cut = ("stat",)
+        self.refused("one-off-rollback", "agent-data", why="CT 101")
+        self.cut = ()
+        self.assertEqual(self.go("one-off-rollback", "agent-data")[0], 0)
+
+    # A5
+    def test_a5_diff_shows_metadata_never_content(self):
+        before = self.tree()
+        uid = f"{os.getuid()}:{os.getgid()}"
+        for name, want in (("old-tools", ("power-tools.env", "docker-compose.yml")), ("agent-data", ("/opt/gniazdo-101/agent-data",))):
+            rc, out = self.go("one-off-diff", name, now=NOON)
+            self.assertEqual(rc, 0, out)
+            for x in (*want, uid, "bytes"):
+                self.assertIn(x, out)
+            self.assertNotIn("TAJNE", out)
+        self.assertRegex(self.go("one-off-diff", "old-tools")[1], r"0?6\d\d +%s +10 .*/power-tools\.env" % uid)
+        self.assertEqual(self.tree(), before)
+        self.assertEqual(po.count_today(NIGHT), 0)
+        self.assertFalse({"cat", "cp", "mv", "install"} & {c[4] for c in self.calls if c[:2] == ["pct", "exec"]})
+
+    def test_a5_same_as(self):
+        self.steps(s={**self.REMOVE, "same_as": {"power-tools.env": self.NEW}})
+        self.assertIn("same as " + self.NEW, self.go("one-off-diff", "s")[1])
+        self.put(self.NEW, "KEY=INNE\n")
+        rc, out = self.go("one-off-diff", "s")
+        self.assertEqual(rc, 0)
+        self.assertIn("DIFFERS from " + self.NEW, out)
+        self.assertNotIn("INNE", out)
+        self.refused("one-off", "s", why="differs")
+
+    # A6
+    def test_a6_windows_and_date(self):
+        for op in ("one-off", "one-off-diff", "one-off-rollback"):
+            self.refused(op, "old-tools", why="backup window", now=BACKUP)
+        self.refused("one-off", "old-tools", why="only at night", now=NOON)
+        self.go("one-off", "old-tools")
+        self.refused("one-off-rollback", "old-tools", why="only at night", now=NOON)
+        self.steps(s={**self.REMOVE, "src": self.NEW, "not_before": "2026-11-10"})
+        self.refused("one-off", "s", why="not before 2026-11-10")
+
+    def test_a6_can_i_answers_like_the_real_call(self):
+        def same(op, name, why=None, now=NIGHT):
+            with self.subTest(op=op, name=name, why=why):
+                before = self.tree()
+                rc, out = self.go("can-i", op, name, now=now)
+                self.assertEqual((rc, self.tree()), (3 if why else 0, before), out)
+                self.assertIn(why or "allowed now", out)
+                if why:
+                    self.refused(op, name, why=why, now=now)
+        self.steps(**{"old-tools": self.REMOVE, "later": {**self.REMOVE, "src": self.NEW, "not_before": "2026-11-10"}})
+        same("one-off", "old-tools")
+        same("one-off", "old-tools", "only at night", NOON)
+        same("one-off", "later", "not before 2026-11-10")
+        same("one-off", "nie-ma", "no step nie-ma")
+        same("one-off-diff", "later", now=NOON)               # a read has no night window and no date
+        same("one-off-rollback", "old-tools", "has not been run")
+        self.assertEqual(self.go("one-off", "old-tools")[0], 0)
+        same("one-off", "old-tools", now=NOON)                # already done: the real call changes nothing
+        same("one-off-rollback", "old-tools")
+        same("one-off-rollback", "old-tools", "only at night", NOON)
+        self.steps(**{"old-tools": {**self.REMOVE, "src": self.NEW}})
+        same("one-off", "old-tools", "use a new name")
+
+    def test_a6_scope_shadow_and_limit(self):
+        for name, allowed in (("platform", True), ("renowacja", False)):
+            for op in ("one-off", "one-off-rollback"):
+                p = plan(f"{op} old-tools", NIGHT)
+                self.assertEqual(po.caller_denial(p, POL, name) is None, allowed, (op, name))
+        with open(po.MODE_FILE, "w") as f:
+            f.write("shadow\n")
+        before = self.tree()
+        rc, out = self.go("one-off", "old-tools")
+        self.assertEqual((rc, self.tree(), self.last()["decision"]), (0, before, "shadow"), out)
+        self.assertEqual(po.count_today(NIGHT), 1)
+
+    @unittest.skipUnless(os.path.isfile(STOSY), "self-update temp copy has no .ai/platform/services/smoke/kod/")
+    def test_a6_renowacja_never_runs_a_step(self):
+        smoke = os.path.dirname(STOSY)
+        code = ("import sys; sys.path.insert(0, %r); import renowacja as r; "
+                "e = {'files': [%r], 'inne': True, 'renovate': False}; "
+                "print(r.tryb('pve-op', e)[0], 'pve-op' in r.SCALENIA | r.KOMPONENTY)" % (smoke, self.LIST))
+        r = subprocess.run(["python3", "-c", code], capture_output=True, text=True, cwd=smoke)
+        self.assertEqual(r.stdout.split(), ["komentarz", "False"], r.stderr)
+        for name in ("renowacja.py", "wdroz.py"):             # the only two programs of the 05:20 run that call pve-op
+            with open(os.path.join(smoke, name)) as f:
+                self.assertNotIn("one-off", f.read())
 
 
 if __name__ == "__main__":

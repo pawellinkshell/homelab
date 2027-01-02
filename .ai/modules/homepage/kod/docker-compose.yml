@@ -1,6 +1,6 @@
 # Stos panelu w CT 109 „krytyczne” (192.168.51.26, HOM-359 etap 2 = HOM-367): Homepage, panel „Dom”,
-# hoststats, Gatus i hub Beszela działają, nawet gdy CT 101 z aplikacjami stoi. WUD i agent Beszela dla
-# CT 101 są w stosie metryki w CT 101; agent dla CT 109 (beszel-agent) jest tu, bez portu w LAN (HOM-562).
+# hoststats, Gatus i hub Beszela działają, nawet gdy CT 101 z aplikacjami stoi. WUD dla CT 101
+# jest w stosie metryki; agenci Beszela są w stosach gniazdo-101 i gniazdo-109 (ten bez portu w LAN, HOM-2144).
 # Każdy kontener ma mem_limit: CT 109 ma 2 GiB (HOM-358).
 services:
   homepage:
@@ -10,7 +10,7 @@ services:
     mem_limit: 384m
     ports:
       - "192.168.51.26:3000:3000"
-    # Vaultwarden tile probe http://sejf/alive (HOM-370): vault in the same CT, no LAN port.
+    # Tile probe http://sejf/alive (HOM-370) goes over the network offered below, no LAN port.
     networks: [default, sejf-zdrowie]
     environment:
       HOMEPAGE_ALLOWED_HOSTS: "192.168.51.26:3000,lab.home:3000"
@@ -90,7 +90,7 @@ services:
 
   # Beszel (HOM-249): historia CPU/RAM/sieci każdego kontenera Dockera w CT 101. Hub z interfejsem
   # na :8160, dane (PocketBase/SQLite) w ./beszel-data, w nocnym vzdump CT 109. Agent działa w CT 101
-  # (stos metryki, 192.168.51.12:45876); hub łączy się z nim po SSH. Pierwsze konto (admin)
+  # (stos gniazdo-101, 192.168.51.12:45876); hub łączy się z nim po SSH. Pierwsze konto (admin)
   # z beszel.env (600, wzór beszel.env.example), hasło generowane na hoście, nie w repo.
   beszel:
     image: henrygd/beszel:0.21.2@sha256:b0be90bd4aee2993fde763032a5098ce4386fba43cfe5031ec017b8d9e8c97a2
@@ -104,47 +104,12 @@ services:
     env_file:
       - path: beszel.env
         required: false
+    # Sieć do agenta CT 109 (nazwa beszel-agent) dokłada _spiecie/homepage; default musi zostać (HOM-2144).
+    networks: [default]
     security_opt:
       - no-new-privileges:true
     volumes:
       - ./beszel-data:/beszel_data
-
-  # Agent Beszela dla Dockera tego CT (HOM-562): CPU, RAM i sieć każdego kontenera widzi hub w CT 109.
-  # Docker tylko przez docker-socket-proxy (odczyt, sieć wewnętrzna, bez portu), jak w stosie metryki.
-  beszel-proxy:
-    image: tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459
-    container_name: beszel-proxy
-    restart: unless-stopped
-    mem_limit: 64m
-    environment:
-      CONTAINERS: "1"
-      IMAGES: "1"
-      INFO: "1"
-      POST: "0"
-    networks: [obrazy]
-    security_opt:
-      - no-new-privileges:true
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-
-  beszel-agent:
-    image: henrygd/beszel-agent:0.21.2@sha256:343254226ae57a5cc6f8c23c755b1464730aba2abc7043116a2e222711ec6e1a
-    container_name: beszel-agent
-    restart: unless-stopped
-    mem_limit: 64m
-    depends_on: [beszel-proxy]
-    environment:
-      LISTEN: "45876"  # bez portu w LAN: hub łączy się po sieci Dockera (beszel-agent:45876)
-      DOCKER_HOST: tcp://beszel-proxy:2375
-    env_file:
-      - path: beszel-agent.env
-        required: false
-    networks: [obrazy, default]
-    volumes:
-      - ./beszel-agent-data:/var/lib/beszel-agent
-    read_only: true
-    security_opt:
-      - no-new-privileges:true
 
   # Gatus (HOM-249): historia dostępności usług, sondy jak siteMonitor na kafelkach.
   # Konfiguracja tylko z repo (gatus/config.yaml), historia w SQLite ./gatus-data (vzdump CT 109).
@@ -177,9 +142,7 @@ services:
       - ./gatus-data:/data
 
 networks:
-  obrazy:
-    internal: true
-  # HOM-370: the Vaultwarden stack (/opt/vaultwarden, same CT) joins this network as `sejf`, so Gatus
-  # and Homepage can probe GET /alive without a LAN port. Created here; vaultwarden marks it external.
+  # Offer `sondy` of module.yaml (HOM-370, HOM-2176): a stack of this CT that the wiring puts on this network
+  # is probed by Gatus and Homepage without a LAN port. Created here, external for the others.
   sejf-zdrowie:
     name: sejf-zdrowie

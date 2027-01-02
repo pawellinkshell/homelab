@@ -1,0 +1,8 @@
+{
+  "description": "Firewall units of CT 109 (HOM-2248), night only. A restart lifts a rule for a moment (ExecStop, then ExecStart). The rest of the guest is set up by utworz-ct.sh. This manifest and the units are class C: the owner's merge is the approval.",
+  "targets": ["109"],
+  "files": [
+    {"src": "ct/panel-3000.service", "dest": "/etc/systemd/system/panel-3000.service", "mode": "0644", "enable": ["panel-3000.service"], "restart": ["panel-3000.service"]},
+    {"src": "ct/panel-3001.service", "dest": "/etc/systemd/system/panel-3001.service", "mode": "0644", "enable": ["panel-3001.service"], "restart": ["panel-3001.service"]}
+  ]
+}

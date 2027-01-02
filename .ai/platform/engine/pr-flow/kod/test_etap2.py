@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for .ai/platform/engine/pr-flow/kod/etap2: one stage-2 result per PR head SHA (HOM-800)."""
 import contextlib
+import functools
 import importlib.machinery
 import importlib.util
 import io
@@ -45,6 +46,8 @@ REAL_POLICY_AT = et.policy_at
 _HOME = HERE.parents[4] / et.PVE_OP_HOME
 _POLICY = tuple((_HOME / n).read_bytes() for n in ("policy.toml", "pve-op"))
 POLICY_STUBS = [mock.patch.object(et, name, return_value=_POLICY) for name in ("policy_source", "policy_at")]
+# every plan() parses the whole pve-op program again; the same bytes give the same answer
+POLICY_STUBS.append(mock.patch.object(et, "parse_ops", functools.lru_cache(maxsize=None)(et.parse_ops)))
 
 
 def setUpModule():
@@ -241,6 +244,34 @@ class RulesTest(unittest.TestCase):
         files = [{"filename": ".ai/modules/homepage/kod/compose.yml"}, {"filename": ".ai/modules/beets/agent/agent.yaml"},
                  {"filename": ".ai/modules/spliit/kod/README.md"}, {"filename": "deploy/jellyfin/x.yml"}]
         self.assertEqual(et.deploy_targets(files), ["homepage", "jellyfin"])
+
+    def test_domain_code_and_wiring_files_name_their_stack(self):
+        """HOM-2177 A2: the kod/ of a domain and the generated wiring app-deploy adds to a stack."""
+        code, wiring = ".ai/domains/obieg/kod/", ".ai/domains/_spiecie/"
+        def targets(*names):
+            return et.deploy_targets([{"filename": n} for n in names])
+        self.assertEqual(targets(code + "docker-compose.yml"), ["obieg"])
+        self.assertEqual(targets(wiring + "homepage/docker-compose.override.yml"), ["homepage"])
+        self.assertEqual(targets(code + "README.md", code + "test_x.py", ".ai/domains/obieg/domena.yaml",
+                                 wiring + "x.json"), [])
+        # only app-deploy ships wiring: a unit that is no app stack has nothing to deploy for it
+        self.assertEqual(targets(wiring + "smoke/x.json", wiring + "vaultwarden/x.json"), [])
+        # a rename is judged by both of its names
+        moved = {"filename": code + "a.yml", "previous_filename": ".ai/modules/homepage/kod/a.yml"}
+        self.assertEqual(et.deploy_targets([moved]), ["homepage", "obieg"])
+        plan = et.plan("", [{"filename": wiring + "homepage/docker-compose.override.yml"}], "B")
+        self.assertTrue(plan["wymagany"])
+        self.assertIn("`ssh pve-op app-deploy homepage`", " ".join(plan["braki"]))
+
+    def test_plan_key_covers_the_stack_list(self):
+        """HOM-2177 A2: the stack list decides about wiring files, so a new list re-reads the saved plan."""
+        with tempfile.TemporaryDirectory() as d:
+            for name in ("etap2", "klasy.json"):
+                shutil.copy(HERE / name, d)
+            with mock.patch.object(et, "HERE", d):
+                before = et.plan_key("x", None)
+                (Path(d) / "klasy.json").write_text('{"stosy": []}')
+                self.assertNotEqual(et.plan_key("x", None), before)
 
     def test_jev_measurement_data_alone_needs_no_deploy_plan(self):
         """HOM-2052 A1-A3: only .ai/platform/engine/jev/kod/data/<name>.jsonl is no deploy target, path by path."""
@@ -835,7 +866,7 @@ class ReuseTest(unittest.TestCase):
                 self.assertTrue(et.wynik(7, SHA, "inny opis", files)["ok"], cls)
             read.assert_not_called()
 
-    def work(self, cls, read):
+    def work(self, cls, read, k=None):
         """The real worker body with git, GitHub and the checks replaced; returns what it saved."""
         done = mock.Mock(returncode=0, stdout="m" * 40, stderr="")
         run = run_name(os.getpid(), "a")
@@ -843,14 +874,27 @@ class ReuseTest(unittest.TestCase):
                 mock.patch.object(et, "pr_view", return_value={"body": PLAN}), \
                 mock.patch.object(et, "pr_files", return_value=STACK), \
                 mock.patch.object(et, "klasa", return_value=cls), \
-                mock.patch.object(et, "run_checks", return_value={"ok": True, "exit": 0}), \
-                mock.patch.object(et, "k1_k3", return_value={"wymagany": False, "ok": True}), \
+                mock.patch.object(et, "run_checks", return_value={"ok": True, "exit": 0}) as self.checks, \
+                mock.patch.object(et, "k1_k3", return_value=k or {"wymagany": False, "ok": True}), \
                 mock.patch.object(et, "model_prompt", return_value={"paths": [], "ok": True}), \
                 mock.patch.object(et, "policy_at", **read) as at:
             et.oblicz(7, SHA, run)
         self.assertEqual([c[0] for c in git.call_args_list if c[0][0] == "fetch"],
                          [("fetch", "-q", "origin", "main"), ("fetch", "-q", "origin", SHA)])
         return et.read_result(SHA, run + ".json"), at
+
+    def test_a_k_finding_fails_without_run_checks(self):
+        k = {"wymagany": True, "ok": False, "exit": 1, "findings": ["K1 x.py: brak testu"]}
+        res, _ = self.work("B", {"return_value": _POLICY}, k=k)
+        self.checks.assert_not_called()
+        self.assertFalse(res["ok"])
+        self.assertIn("run_checks: pominięte: K1–K3", res["findings"][0])
+        self.assertIn("K1 x.py: brak testu", " ".join(res["findings"]))
+
+    def test_run_checks_still_runs_when_k1_k3_is_clean(self):
+        res, _ = self.work("B", {"return_value": _POLICY}, k={"wymagany": True, "ok": True, "findings": []})
+        self.checks.assert_called_once_with(SHA)
+        self.assertTrue(res["ok"], res["findings"])
 
     def test_the_worker_reads_the_policy_without_a_second_fetch(self):
         res, at = self.work("B", {"return_value": _POLICY})

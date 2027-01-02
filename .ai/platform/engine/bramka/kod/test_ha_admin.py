@@ -149,7 +149,7 @@ class Base(unittest.TestCase):
                                       lambda token, cmd: real(token, cmd, "127.0.0.1", self.ha.port))
         self.call.start()
         self.srv = ThreadingHTTPServer(("127.0.0.1", 0), ha_admin.Handler)
-        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        threading.Thread(target=self.srv.serve_forever, args=(0.01,), daemon=True).start()
 
     def tearDown(self):
         self.srv.shutdown()
@@ -364,7 +364,7 @@ class FakeRest:
             do_POST = do_DELETE = handle_any
 
         self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
-        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        threading.Thread(target=self.srv.serve_forever, args=(0.01,), daemon=True).start()
 
     def stop(self):
         self.srv.shutdown()
@@ -886,10 +886,12 @@ class Files(unittest.TestCase):
                      "header_up -Authorization", "header_up -Cookie", "header_down -Set-Cookie"):
             self.assertIn(line, snippet)
         self.assertNotIn("{$", snippet)
+        self.assertIn("\nimport strony.caddy\n", caddy)
+        pages = self.read("strony.caddy")
         for port in range(8208, 8219):
-            block = caddy.split(f":{port} {{", 1)[1].split("\n}\n", 1)[0]
+            block = pages.split(f":{port} {{", 1)[1].split("\n}\n", 1)[0]
             self.assertRegex(block.strip(), r"^import podglad 192\.168\.51\.\d+:\d+ # .+$")
-        self.assertNotIn(":8219 {", caddy)
+        self.assertNotIn(":8219 {", caddy + pages)
         self.assertIn('"192.168.51.25:8208-8218:8208-8218"', self.read("docker-compose.yml"))
 
     def test_shipped_everywhere(self):

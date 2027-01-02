@@ -19,6 +19,10 @@ class State(str, Enum):
 # `nieznane`, not as a new State: a reverted engine would drop that and wait on the head for ever.
 RUN_LIMIT_DETAIL = "pr-review run limit (exit 5)"
 PREFLIGHT_DETAIL = "pr-review exit 8"  # form findings or stage 2: no review run (HOM-1947)
+# HOM-2222: the PR form alone (title, body, commit messages). No round: the head waits for an edited
+# body or a new commit. Its return key is not in ROUND_SUFFIXES on purpose.
+FORM_DETAIL = PREFLIGHT_DETAIL + " (form)"
+FORM_RETURN = ":return-form"
 CLOSES = re.compile(r"\bCloses\s+(HOM-\d+)\b", re.I)  # the issue of the PR body (HOM-1020)
 
 

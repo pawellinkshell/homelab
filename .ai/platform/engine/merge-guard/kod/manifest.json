@@ -1,0 +1,8 @@
+{
+  "description": "merge-guard units in CT 103 (HOM-2248). The code is not copied: the services run it from the main-ro worktree. This manifest and the units are class C: the owner's merge is the approval.",
+  "targets": ["103"],
+  "files": [
+    {"src": "merge-guard.service", "dest": "/etc/systemd/system/merge-guard.service", "mode": "0644", "enable": ["merge-guard.service"], "restart": ["merge-guard.service"]},
+    {"src": "merge-guard-ui.service", "dest": "/etc/systemd/system/merge-guard-ui.service", "mode": "0644", "enable": ["merge-guard-ui.service"], "restart": ["merge-guard-ui.service"]}
+  ]
+}

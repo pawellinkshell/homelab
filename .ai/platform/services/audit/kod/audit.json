@@ -904,7 +904,7 @@
      "source": ".ai/modules/metryki/kod/*, .ai/platform/services/glances/kod/glances-api@.service",
      "steps": [
       {
-       "name": "eksporter :8180 + stan :8185 + Beszel agent",
+       "name": "eksporter :8180 + stan :8185",
        "kind": "auto",
        "when": "ciągle"
       },
@@ -1284,7 +1284,7 @@
    "id": "immich",
    "name": "Immich (zdjęcia)",
    "card": ".ai/modules/immich/card.md",
-   "summary": "Biblioteka zdjęć w CT 101 z logowaniem Pocket ID i kopią PBS. Immich wdraża się ręcznie przez pve-op app-deploy (tryb manual), Power Tools po merge (renowacja).",
+   "summary": "Biblioteka zdjęć w CT 101 z logowaniem Pocket ID i kopią PBS. Stos, razem z Power Tools, wdraża się ręcznie przez pve-op app-deploy (tryb manual).",
    "workflows": [
     {
      "id": "immich-upload",
@@ -1347,17 +1347,12 @@
      "trigger": "pr",
      "schedule": "po merge",
      "host": "CT 101",
-     "source": ".ai/modules/immich/kod/manifest.json, .ai/modules/immich-power-tools/kod",
+     "source": ".ai/modules/immich/kod/manifest.json",
      "steps": [
       {
        "name": "pve-op app-deploy immich (po chown 1000 /opt/immich)",
        "kind": "hybrid",
        "when": "Renovate PR wdrażany ręcznie"
-      },
-      {
-       "name": "pve-op app-deploy immich-power-tools",
-       "kind": "auto",
-       "when": "po merge (renowacja); port 8001"
       },
       {
        "name": "Kafelki Immich i Power Tools; smoke przez bramkę",
@@ -3659,7 +3654,7 @@
    "kind": "auto",
    "short": "stan kontenerów, homelab-smoke co 30 min",
    "source": ".ai/platform/services/smoke/kod",
-   "desc": "app-deploy sprawdza stan kontenerów po compose up. homelab-smoke co 30 min sprawdza usługi. homelab-renowacja wdraża obrazy Renovate, robi smoke i cofa przy błędzie (także firefly, spliit, filebrowser, Power Tools).",
+   "desc": "app-deploy sprawdza stan kontenerów po compose up. homelab-smoke co 30 min sprawdza usługi. homelab-renowacja wdraża obrazy Renovate, robi smoke i cofa przy błędzie (także firefly, spliit, filebrowser).",
    "points": [
     {
      "name": "Sprawdzenie stanu po app-deploy",
@@ -3930,7 +3925,7 @@
   },
   {
    "name": "Klasa B (scala merge-guard)",
-   "desc": "deploy/STOS/** dla APP_STACKS CT 101 (beets, ezviz-proxy, filebrowser, firefly, glos, homepage, immich, immich-power-tools, jellyfin, metryki, navidrome, paperless, poczta, pocket-id, pytania, tailnet, wud-krytyczne, wymiana); bez compose, Dockerfile, *.env.example, .env, ts-config/ i usunięć. vaultwarden poza listą.",
+   "desc": "deploy/STOS/** dla APP_STACKS CT 101 (beets, ezviz-proxy, filebrowser, firefly, glos, homepage, immich, jellyfin, metryki, navidrome, paperless, poczta, pocket-id, pytania, tailnet, wud-krytyczne, wymiana); bez compose, Dockerfile, *.env.example, .env, ts-config/ i usunięć. vaultwarden poza listą.",
    "source": "obszar: cykl-zmian"
   },
   {
@@ -4100,7 +4095,7 @@
   },
   {
    "name": "Proxy docker",
-   "desc": "metryki-proxy nigdy nie publikować: inspect zawiera sekrety Env.",
+   "desc": "Pośredników gniazda Dockera (stosy gniazdo-*) nigdy nie publikować: inspect zawiera sekrety Env.",
    "source": "obszar: monitoring"
   },
   {
@@ -4360,6 +4355,11 @@
    "area": "sesje-agentow",
    "host": "CT 103"
   },
+  "ct103-linear.timer": {
+   "name": "Porządek w Linear: archiwum zamkniętych zadań",
+   "area": "sesje-agentow",
+   "host": "CT 103"
+  },
   "ct103-linear-token.timer": {
    "name": "Token aplikacji Linear dla agentów",
    "area": "sesje-agentow",
@@ -4596,9 +4596,6 @@
   },
   "immich": {
    "what": "zdjęcia"
-  },
-  "immich-power-tools": {
-   "what": "narzędzia Immich"
   },
   "iphone-kopia": {
    "what": "kopia iPhone'a",

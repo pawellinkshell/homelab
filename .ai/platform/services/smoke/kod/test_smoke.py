@@ -399,7 +399,7 @@ class LocalBinLinks(unittest.TestCase):
 
 
 class LocalUnit(unittest.TestCase):
-    """HOM-811: the owner installs merge-guard.service by hand: no red row before that."""
+    """HOM-811: no red row before merge-guard.service is installed (pve-op, HOM-2248)."""
 
     def check(self, installed, out=""):
         calls = []
@@ -1140,7 +1140,7 @@ class ExceptionUnits(unittest.TestCase):
     def test_never_deployed(self):
         """wdroz.py runs smoke for deployed names only, so a red row here never rolls anything back."""
         p = policy()
-        names = {"pve-op", "claude-gate", "claude-code", "zapora-agentow"}
+        names = {"pve-op", "claude-gate", "claude-code"}
         self.assertLessEqual(names, set(smoke.STACKS))
         self.assertFalse(names & (set(p["apps"]["stacks"]) | set(p["deploy"]["components"]) | set(smoke.MODULY)))
 
@@ -1149,6 +1149,7 @@ class SladPracy(unittest.TestCase):
     """HOM-2017 A2: the last-run checks of the units pve-op does not deploy."""
     STACKS = {"ledger": {"type": "BACKUP_STEP_DONE", "source": "zdarzenia-hostow", "data": {}},
               "higiena": {"type": "factory.hygiene.reported", "source": "higiena", "data": {}},
+              "linear": {"type": "planning.tracker.tidied", "source": "linear", "data": {}},
               "triaz": {"type": "execution.orca_run.finished", "source": "zdarzenia-hostow",
                         "data": {"workflow": "linear-triaz"}},
               "agent-eval": {"type": "execution.orca_run.finished", "source": "zdarzenia-hostow",

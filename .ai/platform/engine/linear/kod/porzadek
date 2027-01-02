@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""porzadek: the scheduled Linear tidy-up (HOM-2192), job `linear` of ct103-zadanie, every 6 hours.
+
+    porzadek            archive closed issues (rules: archiwum.py), then create the issues Linear refused earlier
+    porzadek swiezosc   exit 1 when the last run is older than 13 h or missing (job `higiena`)
+    porzadek stan       one Polish line for the owner's daily digest
+
+A run writes one ledger event, also when it fails: `zdarzenie lista` shows it. Exit 1 = the job's
+iPhone alarm. Undo: `.ai/platform/engine/pr-flow/kod/linear przywroc HOM-x …` with the ids of the event.
+"""
+import contextlib
+import datetime
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import sys
+import traceback
+
+ENGINE = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..")
+PATHS = {"linear": "pr-flow/kod/linear", "archiwum": "linear/kod/archiwum.py", "zdarzenie": "ledger/kod/zdarzenie"}
+LOCK = os.path.expanduser("~/.cache/linear-porzadek.lock")
+EVENT = "planning.tracker.tidied"
+
+# Linear refused new issues at about 275 active ones (December 2026)
+PRESSURE_AT = 235       # still this many after the normal pass: a second pass with the short grace
+PRESSURE_GRACE_H = 12
+ALARM_AT = 255          # still this many at the end: tell the owner, once a day
+SILENT_H = 13           # two missed runs
+HELD_DAYS = 7           # a closed issue kept longer is shown to the owner
+
+
+def load(name):
+    loader = importlib.machinery.SourceFileLoader("porzadek_" + name, os.path.join(ENGINE, PATHS[name]))
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(mod)
+    return mod
+
+
+def record(data):
+    ledger = load("zdarzenie")
+    ledger.append(ledger.make(EVENT, source="linear", data=data))
+
+
+def events():
+    return [e for e in load("zdarzenie").read()[0] if e["type"] == EVENT]
+
+
+@contextlib.contextmanager
+def locked():
+    import fcntl  # Linux only; the tests of the rest run anywhere
+    os.makedirs(os.path.dirname(LOCK), exist_ok=True)
+    with open(LOCK, "w") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            sys.exit("porzadek: another run is in progress")
+        yield
+
+
+def age_h(arch, event):
+    return (arch.now() - datetime.datetime.fromisoformat(event["ts"].replace("Z", "+00:00"))).total_seconds() / 3600
+
+
+# ---------- archiving ----------
+
+def archive(client, arch, data):
+    run, error = arch.Pass(client), None
+    arch.report(run)
+    try:
+        run.apply()
+    except client.Fail as e:
+        error = e
+    _add(arch, data, run)
+    if len(run.active()) >= PRESSURE_AT and arch.MAX_PER_RUN > len(run.archived):
+        print(f"{len(run.active())} active issues: second pass with a grace of {PRESSURE_GRACE_H} h")
+        run2 = arch.Pass(client, PRESSURE_GRACE_H)
+        try:
+            run2.apply(arch.MAX_PER_RUN - len(run.archived))
+        except client.Fail as e:
+            error = error or e
+        _add(arch, data, run2)
+    if error:
+        raise error
+
+
+def _add(arch, data, run):
+    active, kept = run.active(), {}
+    for issue, reasons in run.kept():
+        for reason in reasons:
+            kept.setdefault(reason.split(":")[0], []).append(issue["identifier"])
+    data["archived"] += run.archived
+    data["released"] += [i for i in run.archived if i in run.released]
+    data["kept"] = kept
+    data["held"] = [i["identifier"] for i, _ in run.kept()
+                    if arch.closed_at(i) and arch.now() - arch.closed_at(i) > datetime.timedelta(days=HELD_DAYS)
+                    and arch.AUDIT_SUMMARY_MARKER not in (i.get("description") or "")]
+    data["active"] = len(active)
+    data["open"] = sum(n["state"]["type"] not in arch.CLOSED for n in active)
+
+
+# ---------- issues Linear refused ----------
+
+_PARKED_KEY = re.compile(r"`agent-key: odlozone:([A-Za-z0-9._:-]{1,80})`")
+_PARKED_ARGS = re.compile(r"^```json\n(.*?)\n```$", re.S | re.M)
+
+
+def _parked_args(client, body, key):
+    """The `create` arguments of a parked comment; only the names the client itself writes."""
+    found = _PARKED_ARGS.search(body)
+    args = json.loads(found[1]) if found else None
+    names = (*client._CREATE_ARGS, "description")
+    if not isinstance(args, dict) or args.get("key") != key or not args.get("title") or set(args) - set(names):
+        raise ValueError("not what `linear create` writes")
+    a = client.parser().parse_args(["create", "--title", args["title"]])
+    for name, value in args.items():
+        setattr(a, name, value)
+    return a
+
+
+def replay(client, arch, data):
+    """Create what `linear create` kept in comments of the standing issue. The key makes a repeat safe."""
+    parking = client._existing_issue(client._key_marker(client._PARKING_KEY))
+    if not parking:
+        raise client.Fail(3, f"no issue with the key {client._PARKING_KEY}")
+    for c in list(arch.comments_of(client, parking.split()[0])):
+        key = _PARKED_KEY.search(c["body"])
+        if not key or not c["body"].startswith(client._PARKED):
+            continue
+        try:
+            args = _parked_args(client, c["body"], key[1])
+            existed = client._existing_issue(client._key_marker(key[1]))
+            new = client._create(args)  # for an existing issue it only repairs relations and links
+            if not existed:  # before the comment edit: if that fails, the next run finds the issue and skips it
+                data["created"].append(new.split()[0])
+            print(f"{'already there' if existed else 'created'} {new}")
+            client.gql("mutation($id: String!, $b: String!) { commentUpdate(id: $id, input: {body: $b}) { success } }",
+                       {"id": c["id"], "b": f"Założone jako {new}\n\n{key[0]}"})
+        except client.LimitRefusal:
+            raise  # the next ones would be refused too; the comments stay for the next run
+        except (client.Fail, ValueError, TypeError, AttributeError) as e:
+            data["errors"].append(f"parked {key[1]}: {e}")
+
+
+# ---------- commands ----------
+
+def cmd_run():
+    client, arch = load("linear"), load("archiwum")
+    data = {"ok": False, "archived": [], "released": [], "kept": {}, "held": [], "active": None, "open": None,
+            "created": [], "errors": [], "alarm": False}
+    # the archiving comes first: it makes room for the refused issues
+    for name, step in (("archive", archive), ("replay", replay)):
+        try:
+            step(client, arch, data)
+        except client.Fail as e:
+            data["errors"].append(f"{name}: {e}")
+        except Exception as e:  # recorded below, and the run still fails
+            traceback.print_exc()
+            data["errors"].append(f"{name}: {type(e).__name__}")
+    if data["active"] is not None:
+        data["active"] += len(data["created"])
+        data["open"] += len(data["created"])
+        data["alarm"] = data["active"] >= ALARM_AT and not any(
+            e["data"].get("alarm") and age_h(arch, e) < 24 for e in events())
+    data["ok"] = not data["errors"]
+    record(data)
+    for e in data["errors"]:
+        print(f"porzadek: {e}", file=sys.stderr)
+    if data["alarm"]:
+        print(f"porzadek: {data['active']} active issues, Linear refuses new ones at about 275", file=sys.stderr)
+    print(f"active {data['active']}, open {data['open']}, archived {len(data['archived'])}, "
+          f"created {len(data['created'])}")
+    return 1 if data["errors"] or data["alarm"] else 0
+
+
+def cmd_fresh():
+    last = events()[-1:]
+    age = age_h(load("archiwum"), last[0]) if last else None
+    if age is None or age > SILENT_H:
+        print("porzadek: " + (f"last run {age:.0f} h ago" if last else "no run recorded")
+              + "; see journalctl -u ct103-zadanie@linear", file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_state():
+    last = events()[-1:]
+    if not last:
+        print("Linear: automat jeszcze nie sprzątał.")
+        return 0
+    data, age = last[0]["data"], f"{age_h(load('archiwum'), last[0]):.0f} h temu"
+    if not data["ok"]:
+        print(f"Linear: sprzątanie {age} nieudane.")
+        return 0
+    held = f"; zamknięte, a trzymane ponad 7 dni: {', '.join(data['held'])}" if data["held"] else ""
+    print(f"Linear: {data['active']} aktywnych zadań, w tym {data['open']} otwartych; sprzątanie {age}{held}.")
+    return 0
+
+
+def main(argv):
+    if argv == ["swiezosc"]:
+        return cmd_fresh()
+    if argv == ["stan"]:
+        return cmd_state()
+    if argv:
+        print(__doc__, file=sys.stderr)
+        return 2
+    with locked():
+        return cmd_run()
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

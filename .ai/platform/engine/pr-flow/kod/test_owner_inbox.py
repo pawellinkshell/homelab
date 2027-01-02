@@ -45,6 +45,7 @@ class OwnerInboxTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         os.environ["OWNER_INBOX_STATE"] = os.path.join(self.tmp.name, "state.json")
         self.m = load()
+        self.m.TIDY = os.path.join(self.tmp.name, "no-such-script")  # no real run in tests
         self.issues = []
         self.calls = []
 
@@ -183,6 +184,31 @@ class OwnerInboxTest(unittest.TestCase):
         p = Path(self.tmp.name, "draft.md")
         p.write_text(GOOD)
         self.assertEqual(self.run_cli("check", str(p)), (0, "ok\n"))
+
+    def test_check_refuses_commands_an_agent_can_run(self):
+        """HOM-2247 A3: pve-op and the agent accounts need no owner; a secret or a login does."""
+        p = Path(self.tmp.name, "draft.md")
+        base = GOOD.replace("scal PR #5. Recenzja PASS, CI zielone (commit abc1234).", "uruchom polecenie.")
+        step = base[base.index("1. Otw"):base.index("\n**Jak")]
+
+        def check(kroki):
+            p.write_text(base.replace(step, kroki))
+            return self.run_cli("check", str(p))
+        block = "1. Uruchom:\n```bash\n%s\n```"
+        for cmd in ("ssh pve-op deploy orca", "ssh -t pve-op self-update", "ssh ct103-orca 'ls'", "ssh ct104-orca",
+                    "pct enter 103\nsu - claude\n~/homelab/x", "pct exec 104 -- su - dev -c 'x'",
+                    "read -rs K\nssh pve-op deploy orca"):
+            with self.subTest(cmd=cmd):
+                rc, out = check(block % cmd)
+                self.assertEqual(rc, 1)
+                self.assertIn("an agent can run", out)
+        self.assertEqual(check("1. Uruchom `ssh pve-op deploy orca`.")[0], 1)
+        for cmd in ("pct enter 103\nsu - claude\nread -rs K", "pct enter 104\nsu - dev\ncodex login --device-auth",
+                    "pct enter 104\nsu - dev\ngh pr create --fill", "pct exec 104 -- python3 /root/x.py",
+                    "pve-op deploy-diff jev", "systemctl restart merge-guard"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(check(block % cmd), (0, "ok\n"))
+        self.assertEqual(check("1. Agent robi wcześniej `ssh pve-op self-update`, kliknij przełącznik."), (0, "ok\n"))
 
     def test_check_refuses_merge_ask_without_passed_eval(self):
         """HOM-788 A7 (HOM-761 B2): the eval of the PR head is checked by the script."""
@@ -338,6 +364,24 @@ class OwnerInboxTest(unittest.TestCase):
         for text in ("HOM-3", "HOM-4", "/pull/7"):
             self.assertNotIn(text, sent[0]["message"])
         self.assertTrue(sent[0]["url"].startswith("https://github.com/pawellinkshell/homelab/pulls"))
+
+    def test_digest_carries_the_linear_state_line(self):  # HOM-2192 A3
+        self.fake_prs({5: ("open", ["klasa:C"])})
+        self.issues = [issue("HOM-1", [comment("c1", GOOD)])]
+        script = os.path.join(self.tmp.name, "porzadek")
+        self.m.TIDY = script
+        for code, line in (("print('Linear: 90 aktywnych')", "Linear: 90 aktywnych"),
+                           ("raise SystemExit(1)", None), (None, None)):  # broken or missing: the notice still goes
+            with self.subTest(code):
+                if code:
+                    with open(script, "w", encoding="utf-8") as f:
+                        f.write(code)
+                else:
+                    os.unlink(script)
+                sent = self.fake_send()
+                self.assertEqual(self.run_cli("digest")[0], 0)
+                self.assertIn("/pull/5", sent[0]["message"])
+                self.assertEqual(sent[0]["message"].split("\n")[1:], [line] if line else [])
 
     def test_digest_empty_sends_nothing_and_failures_are_errors(self):  # HOM-2088 A3
         self.fake_prs({5: ("open", ["klasa:C"])})

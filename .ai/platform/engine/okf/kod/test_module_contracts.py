@@ -144,6 +144,89 @@ class Validate(unittest.TestCase):
             with self.subTest(name):
                 self.assertTrue(errors(text), name)
 
+    CHECK = "    - {name: a, kind: custom, fn: good_fn}\n"
+    PAGE = "  e2e: {port: 8201, expect: App}\n"
+    PROBE = "deploy: {mode: auto}\nhost_ops:\n  target: ct101\n  probe: {kind: dovecot, service: web, users: /opt/app/u}\n"
+
+    def smoke(self, check, more="", probe=False):
+        """GOOD with another first check and more smoke keys."""
+        text = GOOD.replace(self.CHECK, f"    - {{name: a, {check}}}\n").replace(self.PAGE, self.PAGE + more)
+        return text.replace("deploy: {mode: auto}\n", self.PROBE) if probe else text
+
+    def test_smoke_data_kinds_accepted(self):   # HOM-2144: checks are data, no function names
+        gate = """  gate:
+    read: '/api/x?size=1'
+    writes:
+      - {method: POST, path: /api/x, body: '{}'}
+      - {method: DELETE, path: /api/x/0}
+    search: {path: /api/search, body: '{}'}
+"""
+        for text in (
+                self.smoke("kind: gate, path: app, body: [a, b], ignore_case: true, status: [200, 401]"),
+                self.smoke("kind: http, port: 80, path: /h, accept: application/json, json: true"),
+                self.smoke("kind: json, path: app"),
+                self.smoke("kind: json, path: app, field: res, is: pong"),
+                self.smoke("kind: json, path: app, field: disk.percent, warn_from: 85, hint: x"),
+                self.smoke("kind: json, path: app, field: copy.age, fail_above: 600"),
+                self.smoke("kind: gate-read, paths: ['/api/{id}/a'], bytes: 10", "  known: {id: x}\n"),
+                self.smoke("kind: gate-read, paths: ['/api/a'], count: total"),
+                self.smoke("kind: probe", probe=True),
+                self.smoke("kind: skip, why: phone needed"),
+                self.smoke("kind: containers, link: {service: web, host: example.com}"),
+                self.smoke("kind: containers", "  dns: app.home\n" + gate),
+                self.smoke("kind: containers", "  login: {protocol: basic, port: 80}\n"),
+                self.smoke("kind: containers", "  login: {none: closed, name: app-x}\n"),
+                GOOD.replace("expect: App", "expect: App, write_probe: false")):
+            self.assertEqual(errors(text), [], text)
+
+    def test_smoke_data_kinds_rejected(self):
+        gate = "  gate: {read: /a, writes: [{method: POST, path: /a}]}\n"
+        cases = [  # text, words of the message
+            (self.smoke("kind: json, path: app, field: res"), "field goes with exactly one"),
+            (self.smoke("kind: json, path: app, is: pong"), "field goes with exactly one"),
+            (self.smoke("kind: json, path: app, field: a, is: b, warn_from: 1"), "field goes with exactly one"),
+            (self.smoke("kind: json, path: app, field: a.b.c, is: x"), ".field"),
+            (self.smoke("kind: gate-read, paths: ['/a']"), "exactly one of count and bytes"),
+            (self.smoke("kind: gate-read, paths: ['/a'], count: n, bytes: 1"), "exactly one of count and bytes"),
+            (self.smoke("kind: gate-read, paths: ['/{id}'], count: n"), "smoke.known does not have"),
+            (self.smoke("kind: gate-read, paths: /a, count: n"), ".paths"),
+            *((self.smoke(f"kind: gate-read, paths: ['{p}'], count: n", "  known: {id: x}\n"), ".paths")
+              for p in ("/{no-such}", "/{id", "/id}", "/{}", "/{{id}}")),
+            (self.smoke("kind: gate-read, paths: ['/a'], count: n").replace(self.PAGE, "  e2e: {none: x}\n"),
+             "need e2e.port"),
+            (self.smoke("kind: containers", gate).replace(self.PAGE, "  e2e: {none: x}\n"), "need e2e.port"),
+            (self.smoke("kind: containers", "  gate: {read: /a, writes: null}\n"), "gate.writes: bad value"),
+            (self.smoke("kind: containers", gate.replace("read: /a", "read: '/{id}'")), "gate.read: bad value"),
+            (self.smoke("kind: probe"), "needs host_ops.probe"),
+            (self.smoke("kind: skip"), "missing key 'why'"),
+            (self.smoke("kind: containers, link: {service: web}"), "missing key 'host'"),
+            (self.smoke("kind: containers, ct: '110'"), ".ct"),
+            (self.smoke("kind: gate, path: app, status: []"), ".status"),
+            (self.smoke("kind: containers", gate.replace("POST", "GET")), "gate.writes[0].method"),
+            (self.smoke("kind: containers", "  dns: app.example.com\n"), ".dns"),
+            (self.smoke("kind: containers", "  login: {protocol: magic, port: 80}\n"), "login.protocol"),
+            (self.smoke("kind: containers", "  login: {protocol: basic, port: 80, none: x}\n"), "smoke.login"),
+            (GOOD.replace("expect: App", "expect: App, write_probe: true"), "write_probe")]
+        for text, words in cases:
+            with self.subTest(text[:120]):
+                self.assertTrue(any(words in e for e in errors(text)), errors(text))
+
+    def test_smoke_data_names_the_ct_outside_101(self):
+        login = "  login: {protocol: basic, port: 80}\n"
+        for ct, kinds in (("101", ()), ("109", ("a", "b")), ("110", None)):
+            with tree({".ai/modules/app": ("deploy/app/**", self.smoke("kind: containers", login))}) as d:
+                with open(os.path.join(d, "deploy/app/manifest.json"), "w", encoding="utf-8") as f:
+                    f.write('{"ct": "%s"}' % ct)
+                owners, errs = mc.load(d)
+                self.assertEqual(errs, [])
+                if kinds is None:   # no ssh to the containers of CT 110
+                    self.assertIn("kind containers works only", mc.smoke_data(d, owners)[1][0])
+                    continue
+                app = json.loads(mc.smoke_data(d, owners)[0])["app"]
+            self.assertEqual({c["name"]: c.get("ct") for c in app["checks"]},
+                             {n: ct if n in kinds else None for n in ("a", "b")})
+            self.assertEqual(app["login"].get("ct"), ct if kinds else None)
+
     def test_new_fields_accepted(self):   # HOM-1986
         self.assertEqual(errors(FULL), [])
         self.assertEqual(errors(FULL.replace("tested: null", f"tested: {TESTED}")), [])
@@ -183,7 +266,13 @@ class Validate(unittest.TestCase):
              "state.databases[0].files: only with dump: pre_deploy"),
             ("  migrates: [web]\n", "", "state.databases[0].dump: pre_deploy needs deploy.migrates"),
             ("dump: pre_deploy", "dump: none", "deploy.migrates: needs a database"),
-            ("kind: postgres, dump: pre", "kind: sqlite, dump: pre", "state.databases[0].dump"),
+            ("kind: postgres, dump: pre", "kind: influxdb, dump: pre", "state.databases[0].dump"),
+            ("kind: postgres, dump: pre", "kind: sqlite, dump: pre", "state.databases[0].path"),   # HOM-2156
+            ("kind: postgres, dump: pre", "kind: sqlite, path: data/x.db, dump: pre", "state.databases[0].path"),
+            ("kind: postgres, dump: pre", "kind: postgres, path: /x.db, dump: pre", "state.databases[0].path"),
+            ("    - {service: web, kind: postgres",
+             "    - {service: web, kind: sqlite, path: /x.db, dump: pre_deploy, restore_tested: null}\n"
+             "    - {service: web, kind: postgres", "state.databases[1].dump: only one"),
             ("  rollback: files+dump\n", "", "deploy.rollback: must be files+dump"),
             (", restore_tested: null", "", "state.databases[0]: missing key 'restore_tested'"),
             ("    - {service: web, kind: postgres, dump: pre_deploy, restore_tested: null}", "    - web",
@@ -427,6 +516,23 @@ class Generate(unittest.TestCase):
                          [["web"], "deploy/app/docker-compose.yml", [{"service": "web"}]])
         self.assertEqual(*got)
 
+    def test_sqlite_dump_data(self):   # HOM-2156
+        text = FULL.replace("kind: postgres, dump: pre", "kind: sqlite, path: /data/x.db, dump: pre")
+        dumps = [{"service": "web", "kind": "sqlite", "path": "/data/x.db"}]
+        for named, extra in (("", {}), ("    container_name: my-web\n", {"containers": {"web": "my-web"}})):
+            with self.subTest(named), tree({".ai/modules/app": ("deploy/app/**", text)}) as d:
+                with open(os.path.join(d, "deploy/app/docker-compose.yml"), "a", encoding="utf-8") as f:
+                    f.write(named)
+                owners, errs = mc.load(d)
+                self.assertEqual(errs, [])
+                deploy = json.loads(mc.smoke_data(d, owners)[0])["app"]["deploy"]
+                self.assertEqual(deploy["dumps"], dumps)
+                self.assertEqual({k: v for k, v in deploy.items() if k == "containers"}, extra)
+                self.assertNotIn("dumps", json.loads(mc.docker_data(d, owners)[0]))   # no dump script there yet
+                os.makedirs(os.path.join(d, os.path.dirname(mc.DOCKER_DUMP)))
+                open(os.path.join(d, mc.DOCKER_DUMP), "w").close()
+                self.assertEqual(json.loads(mc.docker_data(d, owners)[0])["dumps"], {"app": dumps})
+
     def test_auto_only_after_a_proven_restore(self):   # HOM-1990, HOM-1991 A1
         auto = FULL.replace('mode: manual\n  why: "Migrates its database"', "mode: auto")
         bare = re.sub(r"  accepted_risk: .*\n", "", auto)
@@ -657,9 +763,8 @@ class Parity(unittest.TestCase):
             self.assertEqual(set(runner) & {stack for stack, _ in self.owners.values()}, {"vaultwarden"})
         self.assertEqual(module_names, {s: h["name"] for s, h in owned.items() if "name" in h})
         self.assertEqual({s: sorted(c) for s, c in module_tiles.items()},
-                         {"immich": ["immich_machine_learning", "immich_postgres", "immich_redis",
-                                     "immich_server"],
-                          "immich-power-tools": ["immich_power_tools"]})
+                         {"immich": ["immich_machine_learning", "immich_postgres", "immich_power_tools",
+                                     "immich_redis", "immich_server"]})
         self.assertEqual(module_pinned, {"immich_postgres": "ustala Immich"})
         self.assertEqual(list(module_dumps.items()), [("firefly", "Firefly"), ("spliit", "Spliit")])
 
@@ -836,6 +941,47 @@ exports: [archive/api]
         Path(d, ".ai/modules/mail/kod/docker-compose.yml").write_text(
             "services:\n  web:\n    network_mode: host\n  job:\n    image: x\n")
         self.assertIn("service web has network_mode", "\n".join(mc.check(d, write=True)))
+
+    def test_a1_a_network_need_may_carry_an_alias(self):
+        """HOM-2176: the mapping form only for the service with an alias; `default` stays."""
+        need = "  - {name: docker-read, kind: network, services: [web, job]}\n"
+        d = self.repo([("MAIL", need, "  - {name: docker-read, kind: network, services: [web], alias: letters}\n"
+                                      "  - {name: docker-too, kind: network, services: [job]}\n"),
+                       ("TOP", "bindings:\n", "bindings:\n  - {need: modules/mail/docker-too, offer: infra/compute/socket/read}\n")])
+        self.assertEqual(mc.check(d, write=True), [])
+        override = miniyaml.loads(Path(d, mc.WIRED, "mail/docker-compose.override.yml").read_text(encoding="utf-8"))
+        self.assertEqual(override["services"]["web"]["networks"], {"default": None, "socket-read": {"aliases": ["letters"]}})
+        self.assertEqual(override["services"]["job"]["networks"], ["socket-read"])
+        self.assertEqual(override["networks"], {"socket-read": {"external": True}})
+        self.refused("needs[3]: alias names one service", ("MAIL", need, need.replace("}", ", alias: letters}")))
+        self.refused("needs[3].alias: bad value", ("MAIL", need, need.replace("web, job]}", "web], alias: 'a b'}")))
+        self.refused("unknown key 'alias'", ("MAIL", "store, kind: url,", "store, kind: url, alias: x,"))
+
+    def by_hand(self, unit, ct, manifest='{"targets": ["pve"]}'):
+        """The repo of repo() whose `unit` is a pve-op component with a stack deployed by hand; the errors."""
+        text = ("smoke: {checks: [{name: a, kind: custom, fn: good_fn}], e2e: {none: x}}\n"
+                f"deploy: {{mode: manual, why: x{ct}}}\n")
+        changes = [(unit.upper(), "needs:\n", text + "needs:\n")]
+        if unit == "archive":   # here this module offers the network
+            changes = [("ARCHIVE", "provides:\n", text + "provides:\n  - {name: read, kind: network, network: socket-read}\n"),
+                       ("TOP", "  - {need: modules/mail/docker-read, offer: infra/compute/socket/read}\n", ""),
+                       ("BINDINGS", "bindings:\n", "bindings:\n  - {need: mail/docker-read, offer: archive/read}\n")]
+        d = self.repo(changes)
+        Path(d, f".ai/modules/{unit}/kod/manifest.json").write_text(manifest)
+        Path(d, mc.POLICY).write_text(POLICY.replace('"comp"', f'"comp", "{unit}"'))
+        return d, "\n".join(mc.check(d, write=True))
+
+    def test_a1_a_stack_deployed_by_hand_names_its_ct(self):
+        """HOM-2176: either side of a docker network may take its CT from `deploy.ct`."""
+        for unit in ("mail", "archive"):
+            d, found = self.by_hand(unit, ', ct: "101"')
+            self.assertEqual(found, "", unit)
+            self.assertIn("socket-read", Path(d, mc.WIRED, "mail/docker-compose.override.yml").read_text(encoding="utf-8"))
+            for ct in (', ct: "109"', ""):
+                self.assertIn("docker-read needs a provider in the same CT", self.by_hand(unit, ct)[1], (unit, ct))
+        self.assertIn("deploy.ct: bad value '999'", self.by_hand("mail", ', ct: "999"')[1])
+        # a manifest that names the CT is the only place for it
+        self.assertIn("deploy: unknown key 'ct'", self.by_hand("mail", ', ct: "101"', '{"ct": "101"}')[1])
 
     def test_a2_engine_and_infra_units_have_a_contract(self):
         self.assertEqual(mc.check(self.repo(), write=True), [])
@@ -1045,6 +1191,66 @@ print(json.dumps({"panel.yaml": links, "dom/panel.yaml": ",".join(data["needs"])
             self.refused("provides[1]", *changes(path))
         self.refused("needs[0]", *changes("kod", ", services: [web]"))
         self.refused("needs[2]", ("ROBOT", "of: job", "of: code"))
+
+    PANEL = {"title": "Archive", "group": "Docs", "icon": "archive.png", "view": "dom", "tailnet": "archive",
+             "readme": ".ai/modules/archive/kod/README.md", "url": "http://192.168.51.12:8000/api",
+             "health": "http://192.168.51.12:8000/health"}
+
+    def test_2178_a1_a_collection_gathers_the_panel_of_every_unit(self):
+        jobs, socket = "{name: jobs, kind: collection, of: job}", "{title: Socket, group: Infra, icon: s.png, view: admin}"
+        d = self.repo([("ROBOT", jobs, "{name: jobs, kind: collection, of: panel}"),
+                       ("SOCKET", "provides:\n", f"panel: {socket}\nprovides:\n")])
+        self.assertEqual(mc.check(d, write=True), [])
+        rows = json.loads(Path(d, mc.WIRED, "robot/katalog.json").read_text(encoding="utf-8"))["jobs"]
+        # mail and robot have no panel; the panel's own tailnet name and address come with it, without its offer's name
+        self.assertEqual(rows, [
+            {"unit": "infra/compute/socket", "offer": "panel", "title": "Socket", "group": "Infra", "icon": "s.png", "view": "admin"},
+            {"unit": "modules/archive", "offer": "panel", **self.PANEL}])
+
+    def test_2178_a1_a_panel_without_its_own_tailnet_name_takes_that_of_its_offer(self):
+        for own, want in ((", tailnet: archive", "archive"), ("", "old")):
+            d = self.repo([("ROBOT", "of: job", "of: panel"), ("ARCHIVE", "path: /api", "path: /api, tailnet: old"),
+                           ("ARCHIVE", ", tailnet: archive", own)])
+            self.assertEqual(mc.check(d, write=True), [])
+            rows = json.loads(Path(d, mc.WIRED, "robot/katalog.json").read_text(encoding="utf-8"))["jobs"]
+            self.assertEqual([r["tailnet"] for r in rows], [want])
+
+    def test_2178_a1_a_domain_gathers_only_the_panels_of_its_modules(self):
+        need = "  - {name: numbers, kind: file"
+        d = self.repo([("MAIL", need, f"  - {{name: tiles, kind: collection, of: panel}}\n{need}"),
+                       ("BINDINGS", "exports:", "  - {need: mail/tiles, offers: all}\nexports:"),
+                       ("SOCKET", "provides:\n", "panel: {title: Socket, group: Infra, icon: s.png, view: admin}\nprovides:\n")])
+        self.assertEqual(mc.check(d, write=True), [])
+        rows = json.loads(Path(d, mc.WIRED, "mail/katalog.json").read_text(encoding="utf-8"))["tiles"]
+        self.assertEqual(rows, [{"unit": "modules/archive", "offer": "panel", **self.PANEL}])
+
+    def test_2178_a1_panels_are_gathered_all_and_never_mounted(self):
+        of = ("ROBOT", "of: job", "of: panel")
+        self.refused("a collection of panel takes only offers: all", of,
+                     ("TOP", "offers: all", "offers: [modules/archive/api]"))
+        self.refused("only a collection of folder, file, report is mounted",
+                     ("MAIL", "of: report", "of: panel"))
+
+    COPY = """import json, sys
+from pathlib import Path
+root = next(p for p in Path.cwd().parents if (p / ".ai").is_dir())
+needs = json.load(sys.stdin)["needs"]
+print(json.dumps({"sub/tool.py": (root / needs["tool"]["path"]).read_text(encoding="utf-8")}))
+"""
+
+    def test_2178_a4_a_script_renders_the_file_its_code_need_names(self):
+        offer = "{name: read, kind: network, network: socket-read}"
+        d = self.repo([("MAIL", "needs:\n", "render: {script: kod/render.py, files: [sub/tool.py]}\nneeds:\n  - {name: tool, kind: code}\n"),
+                       ("SOCKET", offer, f"{offer}\n  - {{name: tool, kind: code, path: kod/tool.py}}"),
+                       ("TOP", "bindings:\n", "bindings:\n  - {need: modules/mail/tool, offer: infra/compute/socket/tool}\n")])
+        Path(d, ".ai/modules/mail/kod/render.py").write_text(self.COPY, encoding="utf-8")
+        source, copy = Path(d, ".ai/infra/compute/socket/kod/tool.py"), Path(d, mc.WIRED, "mail/sub/tool.py")
+        for text in ("LIMIT = 1  # zażółć\n", "LIMIT = 2\n"):   # the second pass: the source changed, the copy is stale
+            source.write_text(text, encoding="utf-8", newline="")
+            self.assertIn("_spiecie/mail/sub/tool.py differs", "\n".join(mc.check(d)))
+            self.assertEqual(mc.check(d, write=True), [])
+            self.assertEqual(copy.read_bytes(), text.encode())
+            self.assertEqual(mc.check(d), [])
 
     def test_a4_the_repo_has_a_root_wiring(self):
         self.assertEqual(list(miniyaml.loads(source(".ai/domains/wiring.yaml"))), ["bindings"])
