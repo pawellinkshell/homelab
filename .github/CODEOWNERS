@@ -57,6 +57,8 @@ AGENTS.md @pawellinkshell
 /.ai/domains/zapora-agentow/kod/ @pawellinkshell
 /.ai/platform/engine/jev/kod/jev.py @pawellinkshell
 /.ai/platform/engine/jev/kod/gate.py @pawellinkshell
+/.ai/platform/engine/jev/kod/pve_gate.py @pawellinkshell
+/.ai/platform/engine/jev/kod/test_pve_gate.py @pawellinkshell
 /.ai/verifiability-matrix.json @pawellinkshell
 /.ai/okf/decisions @pawellinkshell
 /.ai/okf/decisions/ @pawellinkshell
