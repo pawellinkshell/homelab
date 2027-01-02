@@ -147,7 +147,7 @@ Prośba nie odsyła do dokumentacji: wszystko, czego potrzebujesz, jest w niej. 
 | Załatwione | Piszesz w skrzynce „zrobione HOM-xx” (przy decyzji od razu z odpowiedzią, np. „zrobione HOM-172: tak, tak, WRO i KTW”). Sesja sprawdza efekt według „Jak sprawdzić”, zdejmuje etykietę, dopisuje w zadaniu komentarz „Właściciel: zrobione” i budzi agenta, który czekał (wiadomość do jego sesji albo nowa sesja przez `handoff`). |
 | Nie teraz | „pomiń HOM-xx”: pozycja zostaje na liście. |
 | Pusta lista | Sesja pisze „Nic do zrobienia.” i sama się archiwizuje. |
-| Start | Timer `ct103-owner-inbox` w CT 103 (komponent `claude`, HOM-418) co 10 min uruchamia `owner-inbox ensure`: gdy są prośby, a skrzynki nie ma, startuje ją (model Sonnet). Nowa prośba jest więc w skrzynce najpóźniej po ok. 10 min. |
+| Start | Timer `ct103-owner-inbox` w CT 103 (komponent `claude`, HOM-418) co 10 min uruchamia `owner-inbox ensure`: gdy są prośby, a skrzynki nie ma, startuje ją (model Sonnet). Nową sesję startuje też wtedy, gdy skrzynka jest na liście, ale od godziny nie sprawdza próśb; obok starej sesji robi to najwyżej raz na dobę i nigdy jej nie zatrzymuje. Dopóki nikt nie sprawdza próśb, wszystkie nowe przychodzą jednym zbiorczym powiadomieniem ([HOM-2268](https://linear.app/pawel-linkshell-homelab/issue/HOM-2268)). |
 | Długa sesja | Po 12 wyświetleniach (lista albo pojedyncza prośba) skrzynka startuje swoją następczynię i sama się zatrzymuje, żeby kontekst był mały. |
 
 Polecenia (CT 103, konto `claude`, katalog `~/homelab`):

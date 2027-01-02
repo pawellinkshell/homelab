@@ -415,7 +415,8 @@ inbox when a new ask appears.
 2. Arm the Monitor tool: command `.ai/platform/engine/pr-flow/kod/owner-inbox watch --interval 300`, \
 description „prośby właściciela”, timeout_ms 1800000. Re-arm it on every expiry, nothing else.
 3. On a NEW line: `.ai/platform/engine/pr-flow/kod/owner-inbox show HOM-xx`, show it, \
-then PushNotification „Nowa prośba: HOM-xx <title>” (one per ask). NEW-ZBIORCZE (class C merge): show it the \
+then PushNotification „Nowa prośba: HOM-xx <title>” (one per ask; for more than one NEW line at once, a single \
+push „Nowe prośby: <count>”). NEW-ZBIORCZE (class C merge): show it the \
 same way, NO push (`owner-inbox digest` sends one for all of them at 08:00 and 18:00). On a SendMessage „nowa \
 prośba HOM-xx”: run `owner-inbox sweep` and handle its lines; never push for the message itself (no output = \
 the watch already reported it). CHANGED: show the item again, no push. \
@@ -710,18 +711,18 @@ def cmd_ensure(a):
     items = fetch()
     if not items:
         return 0
-    notify_new(items)
+    rc = notify_new(items)                   # a failed notice must not block the new session
     if listed and now - started < START_EVERY:
-        return 0
-    return start(replace=listed)
+        return rc
+    return start(replace=listed) or rc
 
 
 def notify_new(items):
-    """Nobody watches: one notice for all asks new since the last sweep."""
+    """Nobody watches: one notice for all asks new since the last sweep. Returns the exit code."""
     before = load_state()
     new = [x.split(" ", 1)[1] for x in sweep() if x.startswith("NEW ")]
     if not new:
-        return
+        return 0
     more = ["… i %d więcej" % (len(new) - 10)] if len(new) > 10 else []
     url = next((it["url"] for it in items if it["id"] == new[0].split()[0]), items[0]["url"])
     channel = _load_pr_pow()
@@ -729,8 +730,10 @@ def notify_new(items):
     err = err or channel.send(hook, {"title": "Nowe prośby do Ciebie: %d" % len(new),
                                      "message": "\n".join(new[:10] + more), "url": url})
     if err:
-        save_state(before)                   # not seen yet: the next run sends them
-        raise Fail(3, "notice not sent: %s" % err)
+        save_state(before)                   # not seen yet: the next run or the new session sends them
+        print("owner-inbox: notice not sent: %s" % err, file=sys.stderr)
+        return 3
+    return 0
 
 
 def cmd_start(a):
