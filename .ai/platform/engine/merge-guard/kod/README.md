@@ -384,18 +384,24 @@ pct exec 103 -- jq -r '.keys | to_entries[] | select(.value.outcome == "starting
 ```
 
 Gdy usługa nie działa albo klucze nie znikają, usuń je ręcznie przy zatrzymanej usłudze. Bezpiecznik
-zostaje włączony:
+zostaje włączony. Razem z kluczem `mg:<pr>:<sha>:automerge:retry` znikają klucze z tym samym początkiem
+`mg:<pr>:<sha>:` i wynikiem `retry`, tak jak w `_release_merge`; bez tego PR zostałby w czekaniu na zawsze.
+Wejdź do CT 103 (`pct enter 103`) i wykonaj:
 
 ```bash
-pct exec 103 -- systemctl stop merge-guard.service
-pct exec 103 -- cp -p /var/lib/merge-guard/executor.json /var/lib/merge-guard/executor.json.przed-wycofaniem
-pct exec 103 -- sh -c 'jq "del(.keys[] | select(.outcome == \"starting\" and .api))" /var/lib/merge-guard/executor.json.przed-wycofaniem > /var/lib/merge-guard/executor.json'
-pct exec 103 -- systemctl start merge-guard.service
+systemctl stop merge-guard.service
+cd /var/lib/merge-guard
+cp -p executor.json executor.json.przed-wycofaniem
+jq '[.keys | to_entries[] | select(.value.outcome == "starting" and .value.api) | .key] as $klucze
+  | [$klucze[] | select(endswith(":automerge:retry")) | rtrimstr("automerge:retry")] as $pary
+  | .keys |= with_entries(select(.key as $k | .value.outcome as $w
+      | (any($klucze[]; . == $k) or ($w == "retry" and any($pary[]; . as $p | $k | startswith($p)))) | not))' \
+  executor.json.przed-wycofaniem > executor.json || cp -p executor.json.przed-wycofaniem executor.json
+systemctl start merge-guard.service
 ```
 
-Zapis przez `>` zostawia właściciela pliku (`claude`). Gdy `jq` zgłosi błąd, przed startem usługi
-przywróć kopię: `pct exec 103 -- cp -p /var/lib/merge-guard/executor.json.przed-wycofaniem /var/lib/merge-guard/executor.json`.
-Polecenia `jq` są sprawdzone na próbce, całe wycofanie nie było wykonane na żywo.
+Zapis przez `>` zostawia właściciela pliku (`claude`). Gdy `jq` zgłosi błąd, wraca kopia i nic nie jest
+usunięte. Polecenia `jq` są sprawdzone na próbce, całe wycofanie nie było wykonane na żywo.
 
 ## Sprzątanie etykiet obszar (raz, właściciel)
 
