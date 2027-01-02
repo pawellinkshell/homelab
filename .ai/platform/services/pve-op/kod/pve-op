@@ -441,6 +441,7 @@ GATE_FILES = ((".ai/platform/engine/claude-gate/kod/claude-gate.py", "/usr/local
               (".ai/platform/engine/jev/kod/jev.py", "/usr/local/lib/claude-gate/jev.py", "0644"))
 GATE_TESTS = (".ai/platform/engine/claude-gate/kod/test_claude_gate.py",
               ".ai/platform/engine/jev/kod/test_pve_gate.py")     # run from a temp copy before the swap
+GATE_TEST_DATA = (".ai/platform/engine/jev/kod/data/pve_gate.jsonl",)   # read by test_pve_gate.py, never installed
 GATE_COMPONENT, GATE_UNIT, GATE_USER = "claude-gate", "claude-gate.service", "claude-gate"
 GATE_LIB = "/usr/local/lib/claude-gate"
 GATE_URL = "http://192.168.51.10:8765"
@@ -1827,8 +1828,9 @@ def deploy_gate(p, now, entry, mode):
     for src, data in new.items():
         if why := gate_check_file(src, data):
             return finish(entry, 1, f"new version rejected: {why}; nothing installed")
+    data = {path: blob(commit, path) for path in GATE_TEST_DATA}
     for path in GATE_TESTS:
-        ok, out = self_tests(new, blob(commit, path), tests_path=path, names=GATE_ENV)
+        ok, out = self_tests(new, blob(commit, path), data, tests_path=path, names=GATE_ENV)
         print(out)
         if not ok:
             return finish(entry, 1, "new version rejected: its tests failed; nothing installed",
