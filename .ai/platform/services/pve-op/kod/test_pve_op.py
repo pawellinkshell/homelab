@@ -1213,7 +1213,7 @@ class ManifestValidation(unittest.TestCase):
                                       "requires": req}, "orca", POL)
 
     def test_plan_component_checks(self):
-        for text in ("deploy pve-op", "deploy claude-gate", "deploy homepage", "deploy Orca",
+        for text in ("deploy pve-op", "deploy-rollback claude-gate", "deploy homepage", "deploy Orca",
                      "deploy orca/x", "deploy ../orca", "deploy", "deploy orca x",
                      "deploy-diff pve-op"):
             with self.subTest(text=text), self.assertRaises((po.Deny, po.Usage)):
@@ -1845,12 +1845,12 @@ class Drift(DeployBase):
         self.assertEqual(self.main("drift", "json", "x")[0], 2)
 
     def test_claude_gate_files_on_pve_are_compared(self):
-        """HOM-420: claude-gate is owner-installed; drift reports a skipped install."""
+        """HOM-420: drift reports a claude-gate version that nobody deployed (HOM-2269 A5)."""
         files = {src: f"# {src}\n" for src, _, _ in po.GATE_FILES}
         self.commit(files)
         _, rows = self.rows()
         r = rows["claude-gate"]
-        self.assertEqual((r["state"], r["kind"]), ("differs", "owner"))   # nothing installed
+        self.assertEqual((r["state"], r["kind"]), ("differs", "gate"))   # nothing installed
         self.assertEqual(len(r["files"]), len(po.GATE_FILES))
         for src, dest, mode in po.GATE_FILES:
             path = po.HOST_ROOT + dest
@@ -1870,7 +1870,6 @@ class Drift(DeployBase):
         os.chmod(po.HOST_ROOT + "/usr/local/sbin/claude-gate", 0o644)  # mode counts too
         _, rows = self.rows()
         self.assertEqual(len(rows["claude-gate"]["files"]), 2)
-        self.assertEqual(self.main("deploy", "claude-gate")[0], 3)   # still tier 3
 
     def test_claude_gate_file_missing_at_its_home_is_an_error(self):
         """HOM-1799: fail closed; a copy at the old path (scripts/jev) must not stand in for the gate file."""
@@ -2812,6 +2811,203 @@ class AppDeploy(DeployBase):
         self.assertIn("/usr/local/sbin/update-report (update-report)", out)
 
 
+class GateDeploy(DeployBase):
+    """deploy claude-gate (HOM-2269): a fixed file list, tests first, a check, its own way back."""
+
+    BIN = "/usr/local/sbin/claude-gate"
+    # never touched by a deploy: the toggle, the lane 2 mode, the password, keys and account rights
+    UNTOUCHED = ("/var/lib/claude-gate/state.json", "/etc/claude-gate/lane2-mode", "/etc/claude-gate/passwd",
+                 "/etc/claude-gate/jev-key", "/home/claude/.ssh/authorized_keys", "/root/.ssh/authorized_keys",
+                 "/etc/sudoers", "/etc/sudoers.d/claude", "/etc/claude-code/managed-settings.json",
+                 "/etc/claude-code/managed-settings.d/10-wspolne.json")
+    RESTART = ["systemctl", "restart", "claude-gate.service"]
+
+    def setUp(self):
+        super().setUp()
+        self.up, self.why = [], None            # answers of gate_up (default True) and gate_probe
+        for name, fake in (("gate_up", lambda: self.up.pop(0) if self.up else True),
+                           ("gate_probe", lambda: self.why)):
+            self.patches.append(mock.patch.object(po, name, fake, create=True))
+            self.patches[-1].start()
+        for dest in self.UNTOUCHED:
+            self.put(dest, f"keep {dest}\n", 0o600)
+        self.gate_commit()
+
+    def put(self, dest, content, mode):
+        path = self.host(dest)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(content)
+        os.chmod(path, mode)
+
+    @staticmethod
+    def version(src, n):
+        return ("#!/bin/bash\n" if src.endswith("-check") else "") + f"# {os.path.basename(src)} v{n}\n"
+
+    def gate_commit(self, n=2, **extra):
+        self.commit({**{s: self.version(s, n) for s, _, _ in po.GATE_FILES},
+                     ".ai/platform/engine/claude-gate/kod/test_claude_gate.py": "# tests\n",
+                     ".ai/platform/engine/jev/kod/test_pve_gate.py": "# tests\n",
+                     ".ai/platform/engine/claude-gate/kod/manifest.json": manifest(["pve"], [
+                         fe("/usr/local/sbin/extra")]),
+                     ".ai/platform/engine/claude-gate/kod/extra": "never installed\n", **extra})
+
+    def old_install(self):
+        for s, d, m in po.GATE_FILES:
+            self.put(d, self.version(s, 1), int(m, 8))
+
+    def tree(self):
+        out = {}
+        for root, _, files in os.walk(po.HOST_ROOT):
+            for n in files:
+                path = os.path.join(root, n)
+                with open(path, "rb") as f:
+                    out[path[len(po.HOST_ROOT):]] = (f.read(), os.stat(path).st_mode & 0o7777)
+        return out
+
+    def expect(self, before, n):
+        return {**before, **{d: (self.version(s, n).encode(), int(m, 8)) for s, d, m in po.GATE_FILES}}
+
+    def test_gate_deploy_installs_only_the_fixed_list_after_its_tests(self):
+        """A1, A4: exactly GATE_FILES change, both test files run first, the old version is kept."""
+        self.old_install()
+        before = self.tree()
+        rc, out = self.main("deploy", "claude-gate")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.tree(), self.expect(before, 2))
+        tests = [c[2].rsplit("/", 1)[1] for c in self.calls if c[:2] == ["python3", "-I"]]
+        self.assertEqual(tests, ["test_claude_gate.py", "test_pve_gate.py"])
+        self.assertEqual(self.calls[-2:], [["systemctl", "daemon-reload"], self.RESTART])
+        last = self.last()
+        self.assertEqual((last["decision"], last["tests"]), ("executed", "ok"))
+        self.assertTrue(last["backup"].startswith(os.path.join(po.BACKUP_DIR, "claude-gate")))
+        for s, d, _ in po.GATE_FILES:
+            with open(os.path.join(last["backup"], "pve" + d)) as f:
+                self.assertEqual(f.read(), self.version(s, 1))
+        self.assertIn("ASUS", out)                   # its copy of claude-gate-check stays old
+        self.calls.clear()
+        rc, out = self.main("deploy-diff", "claude-gate")
+        self.assertEqual((rc, self.calls), (0, []), out)
+        self.assertIn("nothing to do", out)
+
+    def test_gate_diff_reads_only(self):
+        """A1"""
+        self.old_install()
+        before = self.tree()
+        rc, out = self.main("deploy-diff", "claude-gate")
+        self.assertEqual(rc, 0, out)
+        for _, d, _ in po.GATE_FILES:
+            self.assertIn(f"changed  pve:{d}", out)
+        self.assertEqual((self.tree(), self.calls), (before, []))
+        self.assertEqual(self.last()["mode"], "read")
+
+    def test_gate_rejected_before_install(self):
+        """A1: failing tests, a file that does not compile or a broken shell script install nothing."""
+        self.old_install()
+        before = self.tree()
+        for name in ("test_claude_gate.py", "test_pve_gate.py"):
+            self.failing = {name}
+            rc, out = self.main("deploy", "claude-gate")
+            self.assertEqual(rc, 1, out)
+            self.assertIn("tests failed; nothing installed", self.last()["msg"])
+        self.failing = set()
+        for src, text in ((po.GATE_FILES[3][0], "def (:\n"), (po.GATE_FILES[1][0], "echo no shebang\n")):
+            self.gate_commit(**{src: text})
+            rc, out = self.main("deploy", "claude-gate")
+            self.assertEqual(rc, 1, out)
+            self.assertIn("nothing installed", self.last()["msg"])
+        self.assertEqual(self.tree(), before)
+        self.assertNotIn(self.RESTART, self.calls)
+
+    def test_gate_shadow_mode_installs_nothing(self):
+        self.old_install()
+        before = self.tree()
+        with open(po.MODE_FILE, "w") as f:
+            f.write("shadow\n")
+        rc, out = self.main("deploy", "claude-gate")
+        self.assertEqual((rc, self.last()["decision"]), (0, "shadow"), out)
+        self.assertEqual(self.tree(), before)
+        self.assertNotIn(self.RESTART, self.calls)
+
+    def test_gate_failed_check_restores_the_previous_version(self):
+        """A2, A4: every failure after the first write ends with the old bytes, modes and a restart."""
+        self.old_install()
+        os.chmod(self.host(self.BIN), 0o700)          # the old mode comes back too
+        before = self.tree()
+        real = po.write_file
+
+        def broken_write(t, dest, data, mode, owner="0"):
+            if dest.endswith("gate.py") and data.endswith(b"v2\n"):
+                raise OSError("disk full")
+            return real(t, dest, data, mode, owner)
+
+        cases = {"swap": "disk full", "restart": "does not answer", "health": "does not answer",
+                 "probe": "gate-error", "late": "stopped answering"}
+        for case, text in cases.items():
+            with self.subTest(case=case):
+                self.failing = {"restart claude-gate.service"} if case == "restart" else set()
+                self.up = {"health": [False], "late": [True, False]}.get(case, [])
+                self.why = "gate-error" if case == "probe" else None
+                self.calls.clear()
+                with mock.patch.object(po, "write_file", broken_write if case == "swap" else real):
+                    rc, out = self.main("deploy", "claude-gate")
+                self.assertEqual(rc, 1, out)
+                self.assertEqual(self.tree(), before)
+                last = self.last()
+                self.assertTrue(last["rolled_back"])
+                self.assertIn(text, last["msg"])
+                self.assertIn("previous version restored", last["msg"])
+                self.assertEqual(self.calls[-1], self.RESTART)
+
+    def test_gate_rollback_does_not_need_a_running_gate(self):
+        """A2: the gate is down before, during and after; the files still come back and it says so."""
+        self.old_install()
+        before = self.tree()
+        self.up = [False, False]
+        rc, out = self.main("deploy", "claude-gate")
+        self.assertEqual(rc, 1, out)
+        self.assertEqual(self.tree(), before)
+        self.assertIn("the restored version does not answer", self.last()["msg"])
+
+    def test_gate_rollback_tries_every_file(self):
+        """A2: one file that cannot be put back does not stop the others and is reported."""
+        self.old_install()
+        before = self.tree()
+        real, stuck = po.write_file, po.GATE_FILES[-1][1]
+
+        def write(t, dest, data, mode, owner="0"):
+            if dest == stuck and data.endswith(b"v1\n"):
+                raise OSError("read-only")
+            return real(t, dest, data, mode, owner)
+
+        self.why = "gate-error"
+        with mock.patch.object(po, "write_file", write):
+            rc, out = self.main("deploy", "claude-gate")
+        self.assertEqual(rc, 1, out)
+        self.assertEqual({d for d, v in self.tree().items() if before[d] != v}, {stuck})
+        self.assertIn(f"NOT restored: {stuck}", self.last()["msg"])
+        self.assertFalse(self.last().get("rolled_back"))
+
+    def test_gate_opens_nothing_else(self):
+        """A4: no generic root path: not in the policy, no rollback op, no manifest, no backup window."""
+        self.assertNotIn("claude-gate", POL["deploy"]["components"])
+        self.assertIn("claude-gate", po.DEPLOY_DENY_COMPONENTS)
+        self.assertFalse({d for _, d, _ in po.GATE_FILES} & set(self.UNTOUCHED))
+        for _, dest, _ in po.GATE_FILES:
+            with self.subTest(dest=dest), self.assertRaises(po.Deny):   # no manifest may carry them
+                po.check_dest(dest, "nightly-backup")
+        self.old_install()
+        before = self.tree()
+        for op in ("deploy-rollback", "app-deploy", "app-diff", "app-rollback"):
+            self.assertEqual(self.main(op, "claude-gate")[0], 3, op)
+        for op in ("deploy", "deploy-diff"):
+            self.assertEqual(self.main(op, "claude-gate", now=BACKUP)[0], 3, op)
+        self.assertEqual(self.tree(), before)
+        rc, out = self.main("can-i", "deploy", "claude-gate")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("lane 2", out)
+
+
 class SelfUpdate(DeployBase):
     """self-update (HOM-286): pve-op and policy.toml from origin/main, tests before the swap."""
 
@@ -3165,6 +3361,8 @@ class StackDir(DeployBase):
                        "app-rollback", "app-orphans"):
                 for name, rc in (("obcy", 3), ("pve-op", 3), ("claude-gate", 3), ("../orca", 2),
                                  ("orca/kod", 2), (".ai", 2), ("orca..", 2), ("Orca", 2)):
+                    if name == "claude-gate" and op in po.DEPLOY_OPS:
+                        continue        # HOM-2269: a fixed file list in code, class GateDeploy
                     with self.subTest(op=op, name=name):
                         got, out = self.main(op, name)
                         self.assertIn(got, (2, 3), out)
