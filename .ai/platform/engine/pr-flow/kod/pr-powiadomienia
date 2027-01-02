@@ -101,7 +101,8 @@ MERGE_GRACE_MIN = 10           # a merge younger than this may still get automer
 MERGE_MAX_AGE_H = 6            # older merges are not recorded (first run, long outage): ts would lie
 DRAFT_AFTER_MIN = 20           # a draft whose head CI is green this long is made ready (HOM-564)
 RETRY_MIN = 30                 # a failed `gh pr ready` or collect is retried after this
-RUN_BUDGET_S = 1500            # one deadline for the timer run's collects: 300 s of
+GH_TIMEOUT = 60                # s for one GitHub read (gh_json)
+RUN_BUDGET_S = 1500            # one deadline for the timer run's status scan and collects: 300 s of
                                # TimeoutStartSec=1800 stay for the state, ledger and notices (HOM-728)
 COLLECTS_PER_RUN = 4           # collects of finished, uncollected reviews per timer run (HOM-758)
 COLLECT_TIMEOUT = 600          # s for one `PR_REVIEW_IF_DONE=1 pr-review --result`
@@ -156,7 +157,7 @@ def log(entry):
 
 
 def gh_json(args):
-    r = subprocess.run([GH] + args, cwd=REPO, capture_output=True, text=True, timeout=60)
+    r = subprocess.run([GH] + args, cwd=REPO, capture_output=True, text=True, timeout=GH_TIMEOUT)
     if r.returncode:
         raise RuntimeError("gh: " + r.stderr.strip()[:200])
     return json.loads(r.stdout or "null")
@@ -505,14 +506,18 @@ def head_statuses(sha):
     return (gh_json(["api", "repos/{owner}/{repo}/commits/%s/status" % sha]) or {}).get("statuses") or []
 
 
-def stuck_reviews(open_prs, statuses_of):
+def stuck_reviews(open_prs, statuses_of, deadline=None, cut=None):
     """[(pr, sha, context, run8)]: the head's review status still says the run is going (pure but
-    for statuses_of). Limit stops have another description and stay with the resume logic."""
+    for statuses_of). Limit stops have another description and stay with the resume logic.
+    A read that could end after `deadline` stops the scan and sets cut["scan"] (HOM-772)."""
     out = []
     for p in sorted(open_prs, key=lambda p: p["number"]):
         sha = p.get("headRefOid") or ""
         if not sha or author(p) in SKIP_AUTHORS:
             continue
+        if deadline is not None and time.time() + GH_TIMEOUT > deadline:
+            cut["scan"] = "deadline"
+            break
         for st in statuses_of(sha):
             m = RUNNING.match(st.get("description") or "")
             if st.get("context") in REVIEW_CONTEXTS and st.get("state") == "pending" and m:
@@ -989,8 +994,10 @@ def main(argv):
         if ready:
             entry["ready"] = ready
         try:  # HOM-758: verdicts of --no-wait runs nobody collected
-            collect = collect_sweep(state, stuck_reviews(open_prs, head_statuses), now,
-                                    deadline=now + RUN_BUDGET_S)
+            cut, deadline = {}, now + RUN_BUDGET_S
+            # past deadline - COLLECT_TIMEOUT no collect may start, so scanning on is useless
+            stuck = stuck_reviews(open_prs, head_statuses, deadline - COLLECT_TIMEOUT, cut)
+            collect = {**cut, **collect_sweep(state, stuck, now, deadline=deadline)}
         except Exception as e:  # noqa: BLE001 — notifications go on without the collect
             collect = {"error": type(e).__name__}
         if collect:

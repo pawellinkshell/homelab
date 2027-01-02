@@ -4,6 +4,12 @@ needs:
 smoke:
   checks:
     - {name: manifest, kind: gate, path: homeassistant, body: Home}
+  gate:
+    read: /api/config
+    writes:  # nonexistent objects: harmless even if the gate let them through
+      - {method: POST, path: /api/services/zz_bramka/test, body: '{}'}
+      - {method: DELETE, path: /api/states/zz_bramka.test}
+      - {method: POST, path: /api/events/zz_bramka_test, body: '{}'}
   e2e:
     port: 8204
     expect: 'Home Assistant'

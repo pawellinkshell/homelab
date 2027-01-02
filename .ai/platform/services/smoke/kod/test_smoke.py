@@ -122,13 +122,14 @@ class Tokens(unittest.TestCase):
         self.gate_token()
         seen = {}
 
-        def fake(url, headers=None):
-            seen["url"], seen["auth"] = url, headers["Authorization"]
+        def fake(url, headers=None, show=None):
+            seen["url"], seen["auth"], seen["show"] = url, headers["Authorization"], show
             return {"count": 0}
         with mock.patch.object(smoke, "known", return_value="polisa OC"), \
                 mock.patch.object(smoke, "get_json", fake):
-            with self.assertRaises(smoke.Fail):
-                smoke.paperless_search()
+            with self.assertRaises(smoke.Fail) as e:
+                dict(smoke.STACKS["paperless"])["wyszukiwanie"]()
+        self.assertNotIn("polisa", str(e.exception) + seen["show"])
         self.assertEqual(seen["auth"], "Bearer tok")
         self.assertTrue(seen["url"].startswith(f"http://{smoke.BRAMKA_HOST}:8202/api/documents/"))
         self.assertIn("query=polisa%20OC", seen["url"])
@@ -143,7 +144,7 @@ class Tokens(unittest.TestCase):
                 f.write("pw\n")
         urls = []
 
-        def fake(url, headers=None, limit=65536, method="GET", data=None, cookies=None):
+        def fake(url, headers=None, limit=65536, method="GET", data=None, cookies=None, show=None):
             urls.append(url)
             raise smoke.Fail("stop")
         with mock.patch.object(smoke, "http", fake), mock.patch.object(smoke, "known", return_value="x"), \
@@ -568,7 +569,7 @@ class Coverage(unittest.TestCase):
         with mock.patch.object(smoke, "in_backup_window", return_value=False):
             with mock.patch.object(smoke, "http", return_value=(200, {}, b'{"ok": true}')) as h:
                 self.assertIn("HTTP 200", check())
-            self.assertEqual(h.call_args.args, ("http://192.168.51.16/orca/zdrowie",))
+            self.assertEqual(h.call_args.args[0], "http://192.168.51.16/orca/zdrowie")
             with mock.patch.object(smoke, "http", return_value=(503, {}, b'{"ok": false}')):
                 with self.assertRaises(smoke.Fail):
                     check()
@@ -642,12 +643,12 @@ class PocztaImap(unittest.TestCase):
     def run_imap(self, rc, out):
         r = mock.Mock(returncode=rc, stdout=out, stderr="err")
         with mock.patch.object(smoke.subprocess, "run", return_value=r) as m:
-            return m, smoke.poczta_imap()
+            return m, smoke.sonda("poczta")()
 
-    def test_pass_and_uses_ssh_docker_only(self):
+    def test_pass_and_asks_the_closed_list_of_ct101(self):
         m, d = self.run_imap(0, "INBOX\nSent\n")
         self.assertIn("2 folderów", d)
-        self.assertEqual(m.call_args[0][0][:2], ["ssh", "docker"])
+        self.assertEqual(m.call_args[0][0], ["ssh", "docker-op", "sonda poczta"])
 
     def test_fail_without_inbox_or_on_error(self):
         with self.assertRaises(smoke.Fail):
@@ -662,25 +663,16 @@ class Ct101Thresholds(unittest.TestCase):
     def hoststats(self, **fields):
         return mock.patch.object(smoke, "get_json", return_value=fields)
 
-    def test_memory_boundary(self):
-        mem = {"uzyte_gib": 1, "limit_gib": 2}
-        with self.hoststats(pamiec_ct101={**mem, "procent": smoke.CT101_MEM_WARN - 1}):
-            self.assertIn("84 % zajęte", smoke.homepage_pamiec())
-        for pct in (smoke.CT101_MEM_WARN, smoke.CT101_MEM_WARN + 1):
-            with self.subTest(pct=pct), self.hoststats(pamiec_ct101={**mem, "procent": pct}), \
-                    self.assertRaises(smoke.Warn):
-                smoke.homepage_pamiec()
-
-    def test_disk_boundary(self):
-        with self.hoststats(dysk_ct101={"wolne_gb": 9, "procent": smoke.CT101_DISK_WARN - 1}):
-            self.assertIn("84 % zajęte", smoke.homepage_dysk())
-        for pct in (smoke.CT101_DISK_WARN, smoke.CT101_DISK_WARN + 1):
-            with self.subTest(pct=pct), self.hoststats(dysk_ct101={"wolne_gb": 9, "procent": pct}), \
-                    self.assertRaises(smoke.Warn):
-                smoke.homepage_dysk()
-
-    def test_thresholds_unchanged(self):
-        self.assertEqual((smoke.CT101_MEM_WARN, smoke.CT101_DISK_WARN), (85, 85))
+    def test_boundaries(self):
+        rows = dict(smoke.STACKS["homepage"])
+        for row, field, rest in (("pamięć CT 101", "pamiec_ct101", {"uzyte_gib": 1, "limit_gib": 2}),
+                                 ("dysk CT 101", "dysk_ct101", {"wolne_gb": 9})):
+            with self.hoststats(**{field: {**rest, "procent": 84}}):
+                self.assertIn("procent: 84", rows[row]())
+            for pct in (85, 86):
+                with self.subTest(row=row, pct=pct), self.hoststats(**{field: {**rest, "procent": pct}}), \
+                        self.assertRaises(smoke.Warn):
+                    rows[row]()
 
     def test_warn_is_not_a_failure(self):
         def full():
@@ -748,7 +740,7 @@ class OpMode(unittest.TestCase):
         with mock.patch.object(smoke, "CT101", "docker-op"), mock.patch.object(smoke.subprocess, "run", run):
             smoke.kontenery("beets")()
             smoke.kontenery("wud-krytyczne", "krytyczne")()
-            smoke.poczta_imap()
+            smoke.sonda("poczta")()
         self.assertEqual([c[1:] for c in sent], [["docker-op", "ps beets"],
                                                  ["krytyczne", sent[1][2]], ["docker-op", "sonda poczta"]])
         self.assertTrue(sent[1][2].startswith("docker ps -a"))
@@ -757,12 +749,18 @@ class OpMode(unittest.TestCase):
 class GarminRestartLoop(unittest.TestCase):
     """HOM-1613 A1: the HOM-480 loop (link down) never rolls zdrowie back; with the link up it does."""
 
-    def check(self, rows, online, stack="zdrowie"):
+    LINK = {"service": "garmin-fetch-data", "host": "connect.garmin.com"}
+
+    def check(self, rows, online, link=LINK):
         with mock.patch.object(smoke, "ssh", return_value=(0, rows)), \
                 mock.patch.object(smoke, "lacze", return_value=online):
-            return smoke.kontenery(stack)()
+            return smoke.kontenery("zdrowie", link=link)()
 
     LOOP = "zdrowie-garmin-fetch-data-1\tRestarting (1) 5 seconds ago\nzdrowie-grafana-1\tUp 1 hour"
+
+    def test_contract_names_the_link(self):
+        (check,) = [c for c in smoke.MODULY["zdrowie"]["checks"] if c["kind"] == "containers"]
+        self.assertEqual(check["link"], self.LINK)
 
     def test_loop_with_link_down_warns(self):
         with self.assertRaises(smoke.Warn):
@@ -776,17 +774,18 @@ class GarminRestartLoop(unittest.TestCase):
         with self.assertRaises(smoke.Fail):
             self.check(self.LOOP.replace("Up 1 hour", "Exited (1) 1 minute ago"), False)
         with self.assertRaises(smoke.Fail):
-            self.check("x-garmin-fetch-data-1\tRestarting (1) 1 second ago", False, stack="x")
+            self.check(self.LOOP, False, link=None)
 
 
 class LinkFromCt101(unittest.TestCase):
     """HOM-1625 (review of PR #1342): the Garmin link is probed from CT 101, where the container runs."""
+    ADDR = ("connect.garmin.com", 443)
 
     def test_probe_runs_in_ct101(self):
         for rc, want in ((0, True), (1, False), (124, False)):
             with mock.patch.object(smoke, "ssh", return_value=(rc, "")) as ssh, \
                     mock.patch.object(smoke.socket, "create_connection") as local:
-                self.assertEqual(smoke.lacze(host="docker"), want)
+                self.assertEqual(smoke.lacze(self.ADDR, host="docker"), want)
             self.assertEqual(ssh.call_args.args[0], "docker")
             self.assertIn("exec 3<>/dev/tcp/connect.garmin.com/443", ssh.call_args.args[1])
             local.assert_not_called()
@@ -794,10 +793,10 @@ class LinkFromCt101(unittest.TestCase):
     def test_no_ssh_or_closed_list_probes_locally(self):
         with mock.patch.object(smoke, "ssh", return_value=(255, "no route")), \
                 mock.patch.object(smoke.socket, "create_connection") as local:
-            self.assertTrue(smoke.lacze(host="docker"))
+            self.assertTrue(smoke.lacze(self.ADDR, host="docker"))
         with mock.patch.object(smoke, "ssh") as ssh, \
                 mock.patch.object(smoke.socket, "create_connection", side_effect=OSError):
-            self.assertFalse(smoke.lacze(host="docker-op"))
+            self.assertFalse(smoke.lacze(self.ADDR, host="docker-op"))
         ssh.assert_not_called()
         local.assert_called_once()
 
@@ -818,6 +817,54 @@ class E2eCoverage(unittest.TestCase):
         self.assertEqual(missing, [], "dodaj stronę do e2e.STOSY albo powód do e2e.BEZ_E2E")
         self.assertEqual(sorted(set(e2e.BEZ_E2E) - names), [], "BEZ_E2E zna nieistniejący stos")
         self.assertEqual(sorted(set(e2e.STOSY) - names), [], "STOSY zna nieistniejący stos")
+
+
+class ContractChecks(unittest.TestCase):
+    """HOM-2144: the check kinds a module.yaml describes as data."""
+
+    def result(self, check, status=200, body=b"", headers=None):
+        """PASS or the name of the exception, with one HTTP answer."""
+        with mock.patch.object(smoke, "http", return_value=(status, headers or {}, body)), \
+                mock.patch.object(smoke, "bramka_auth", return_value={}), \
+                mock.patch.object(smoke, "known", return_value="secret id"):
+            try:
+                check()
+            except (smoke.Fail, smoke.Skip, smoke.Warn) as e:
+                self.assertNotIn("secret", str(e))
+                return type(e).__name__
+        return "PASS"
+
+    def test_http_answer_rules(self):
+        check = smoke.kontrakt("x", {"name": "a", "kind": "http", "port": 1, "path": "/", "body": ["One", "two"],
+                                     "ignore_case": True, "status": [200, 302], "json": True})[1]
+        js = {"Content-Type": "application/json"}
+        self.assertEqual(self.result(check, 200, b"ONE Two", js), "PASS")
+        self.assertEqual(self.result(check, 302, b"one two", js), "PASS")
+        self.assertEqual(self.result(check, 401, b"one two", js), "Fail")
+        self.assertEqual(self.result(check, 200, b"one", js), "Fail")
+        self.assertEqual(self.result(check, 200, b"one two"), "Fail")
+
+    def test_json_rules(self):
+        def got(doc, **rule):
+            return self.result(smoke.pole_json({"path": "x", **rule}), 200, json.dumps(doc).encode())
+        self.assertEqual([got(d) for d in ({"a": 1}, {}, [1])], ["PASS", "Fail", "Fail"])
+        self.assertEqual([got(d, field="res", **{"is": "pong"}) for d in ({"res": "pong"}, {"res": "x"}, [1])],
+                         ["PASS", "Fail", "Fail"])
+        self.assertEqual([got(d, field="o.v", fail_above=600) for d in
+                          ({"o": {"v": 600}}, {"o": {"v": 601}}, {"o": {"v": None}}, {"o": {"w": 1}}, {"o": None}, {}, [])],
+                         ["PASS", "Fail", "Fail", "Fail", "Skip", "Skip", "Skip"])
+
+    def test_gate_read_bytes(self):
+        read = smoke.odczyt_bramki("immich", {"paths": ["/a/{asset_id}/original"], "bytes": 100})
+        self.assertEqual([self.result(read, *a) for a in ((206, b"x"), (200, b"x"), (200, b""), (404, b"x"))],
+                         ["PASS", "PASS", "Fail", "Fail"])
+
+    def test_skip(self):
+        self.assertEqual(self.result(smoke.kontrakt("x", {"name": "a", "kind": "skip", "why": "b"})[1]), "Skip")
+
+    def test_custom_refused(self):   # HOM-2163: STACKS is built at import, so such a contract stops smoke.py and its tests
+        with self.assertRaisesRegex(ValueError, "x: nieznany rodzaj testu 'custom'"):
+            smoke.kontrakt("x", {"name": "a", "kind": "custom", "fn": "main"})
 
 
 class Contracts(unittest.TestCase):
@@ -984,11 +1031,11 @@ class Logowanie(unittest.TestCase):
             self.assertEqual(got[app]["result"], "PASS", got[app])
         self.assertEqual(self.calls, [
             ("GET", "8100/login"), ("POST", "8100/login"), ("GET", "8100/"), ("GET", "8100/new-user"),
+            # Immich has no stateless login: the session it opens is closed again
+            ("POST", "2283/api/auth/login"), ("GET", "2283/api/users/me"), ("POST", "2283/api/auth/logout"),
             ("GET", "3000/api/auth/csrf"), ("POST", "3000/api/auth/callback/credentials"),
             ("GET", "3000/api/auth/session"),
-            ("GET", "8000/api/ui_settings/"),
-            # Immich has no stateless login: the session it opens is closed again
-            ("POST", "2283/api/auth/login"), ("GET", "2283/api/users/me"), ("POST", "2283/api/auth/logout")])
+            ("GET", "8000/api/ui_settings/")])
 
     def test_a2_wrong_password_fails(self):
         self.passwords("zle-haslo")

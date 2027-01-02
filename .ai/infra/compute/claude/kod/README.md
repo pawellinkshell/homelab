@@ -24,7 +24,7 @@ Zadania konta `claude` w CT 103 nie są już w crontabie. Każde ma swój timer 
 | `ct103-linear.timer` | co 6 h: 00:15, 06:15, 12:15, 18:15 | `.ai/platform/engine/linear/kod/porzadek` (HOM-2192): archiwizuje zamknięte zadania Linear i zakłada zadania, którym Linear wcześniej odmówił. Drop-in `ct103-zadanie-linear.conf` daje token GitHub tylko do odczytu (`~/.config/homelab/github-odczyt.env`) i ukrywa `~/.config/gh`. Opis: [moduł linear](../../../../platform/engine/linear/kod/README.md) |
 | `ct103-linear-token.timer` | pon 6:20 | `.ai/platform/engine/pr-flow/kod/linear-token` (HOM-623): nowy token aplikacji Linear „Agenci homelab” (ważny 30 dni). Bez plików aplikacji nic nie zmienia. Opis: [„Linear: decyzja (T3)”](../../../../platform/standards/secrets/README.md#linear-decyzja-t3) |
 
-**Stan przejściowy (HOM-2273):** `ct103-langfuse`, `ct103-metryki`, `ct103-modules-weekly` i `wiedza-budowa` mają w plikach datę z przeszłości, więc są włączone, ale niczego nie uruchamiają. Ich zadania przejmą timery o nowych nazwach (HOM-2169), wdrażane w tym samym oknie; kolumna „Kiedy” podaje harmonogram sprzed zmiany, taki sam dostaną nowe timery. Cofnięcie samego HOM-2169 nie przywraca tych zadań: trzeba cofnąć też tę zmianę.
+**Stan przejściowy (HOM-2273):** `ct103-langfuse`, `ct103-metryki`, `ct103-modules-weekly` i `wiedza-budowa` mają w plikach datę z przeszłości, więc są włączone, ale niczego nie uruchamiają. Ich zadania przejmą timery o nowych nazwach (HOM-2169), wdrażane w tym samym oknie; kolumna „Kiedy” podaje harmonogram sprzed zmiany, taki sam dostaną nowe timery. Cofnięcie samego HOM-2169 nie przywraca tych zadań: trzeba cofnąć też tę zmianę (zwykłe cofnięcie commita w PR i `ssh pve-op deploy claude`; wpisy `restart` z HOM-2330 zostają w manifeście i ustawiają timerom dawny termin).
 
 Każdy timer uruchamia `ct103-zadanie@<zadanie>.service` (oneshot, użytkownik `claude`). Skrypt `/usr/local/bin/ct103-zadanie` najpierw przestawia worktree `~/homelab/.claude/worktrees/main-ro` na `origin/main` (pod blokadą; gdy się nie uda, pracuje na poprzednim stanie i to zapisuje), potem uruchamia zadanie. `KillMode=process`, bo `owner-inbox ensure` startuje sesję w tle, która ma przeżyć usługę.
 
@@ -43,7 +43,7 @@ journalctl -u 'ct103-zadanie-alarm@*' -n 20
 systemctl show ct103-zadanie@langfuse -p OnFailure
 ```
 
-Nowe zadanie: dopisać je do `ct103-zadanie`, dodać `ct103-<zadanie>.timer` i wpis w `manifest.json`. Dawne polecenia `install-cron` usunięto (HOM-467). Harmonogram `vzdump` sprawdza `python3 .ai/platform/services/audit/kod/vzdump.py` (HOM-468).
+Nowe zadanie: dopisać je do `ct103-zadanie`, dodać `ct103-<zadanie>.timer` i wpis w `manifest.json`. Timer, którego harmonogram ma się zmienić, potrzebuje tam też `restart`: bez niego włączony timer trzyma poprzedni termin. `pve-op` restartuje tylko timery, których plik się zmienił, więc sam wpis niczego nie uruchamia (HOM-2330). Dawne polecenia `install-cron` usunięto (HOM-467). Harmonogram `vzdump` sprawdza `python3 .ai/platform/services/audit/kod/vzdump.py` (HOM-468).
 
 `handoff-par` (nadpisanie właściciela: do 4 sesji naraz, limit dzienny 100) jest w `.ai/platform/engine/handoff/kod/handoff-par` (HOM-467). `~/.local/bin/handoff-par` to dowiązanie do pliku w worktree `main-ro`, które zakłada się raz:
 
@@ -88,19 +88,19 @@ journalctl -u ct103-zadanie@higiena -n 30
 .ai/platform/engine/ledger/kod/zdarzenie lista -n 50 | grep hygiene
 ```
 
-Stan: `~/.local/state/homelab/higiena.json` (ostatni przegląd, trwający przebieg). Przebieg nieudany albo bez poprawnej listy: kod 1, stan wyczyszczony, następny cykl skanuje od nowa.
+Stan: `~/.local/state/homelab/higiena.json` (ostatni przegląd, trwający przebieg, a przed startem także tytuł zamówionego przebiegu). Gdy start nie dostał odpowiedzi, następny cykl najpierw szuka w Orce przebiegu o tym tytule i go przejmuje; gdy go nie ma, przez godzinę od zamówienia czeka, a potem skanuje od nowa (HOM-772). Przebieg nieudany albo bez poprawnej listy: kod 1, stan wyczyszczony, następny cykl skanuje od nowa.
 
 ## Audyt po scaleniu (HOM-799)
 
 Codziennie po `higiena cykl` to samo zadanie `ct103-zadanie@higiena` (timer `ct103-higiena`, 07:10) uruchamia `.ai/platform/engine/pr-flow/kod/pr-etykiety --uzgodnij`, a potem `.ai/platform/engine/higiena/kod/po_scaleniu.py cykl`. `--uzgodnij` sprawdza przez `pve-op drift json` każdy scalony PR z etykietą `do-wdrożenia`, także po wdrożeniu ręcznym ([HOM-1347](https://linear.app/pawel-linkshell-homelab/issue/HOM-1347)). Audyt nie ma własnego timera, więc wycofanie zmiany niczego po sobie nie zostawia. Kod wyjścia zadania to najgorszy z czterech kroków.
 
-Audyt działa bez modelu i tylko czyta GitHuba (`gh pr list`), rejestr Orki oraz dziennik zdarzeń (`REVIEW_PASS`/`REVIEW_FAIL`). Szuka trzech rzeczy:
+Audyt działa bez modelu i tylko czyta GitHuba (`gh pr list`), rejestr Orki, dziennik zdarzeń (`REVIEW_PASS`/`REVIEW_FAIL`), otwarte zadania wdrożeń w Linearze i `pve-op drift json`. Szuka trzech rzeczy:
 
 - scalony SHA bez PASS recenzji sprzed scalenia (liczą się tylko znaczniki od właściciela repo, rejestr Orki i dziennik zdarzeń; zwolnione są tylko PR-y aplikacji Renovate),
 - PR scalony ponad 24 h temu, który nadal ma etykietę `do-wdrożenia`,
 - etykieta `recenzja:*` sprzeczna z najnowszym werdyktem.
 
-Każde nowe znalezisko daje jedno zadanie w Linearze (projekt „Dark factory”, klucz idempotencji). Raz w tygodniu pojawia się komentarz-podsumowanie w zadaniu „Audyt po scaleniu: tygodniowe podsumowania” (skrypt znajduje je po kluczu `audyt-po-scaleniu:podsumowania`, a gdy go nie ma, tworzy; `archiwizuj-zakonczone` nigdy go nie archiwizuje). PR-y scalone przed 2026-12-01 trafiają tylko na listę zaległości w podsumowaniu. Naprawa znaleziska to osobne zadanie.
+Każde nowe znalezisko daje jedno zadanie w Linearze (projekt „Dark factory”, klucz idempotencji). Wyjątkiem są PR-y czekające na wdrożenie: jedno zadanie obejmuje cały stos i wymienia jego PR-y, a następne PR-y dochodzą w komentarzu. Gdy PR jest już wymieniony w otwartym zadaniu „Wdrożyć…” albo „Wdrożenie…” z nazwą tego stosu, audyt nic nie zakłada. Nie zakłada też zadania dla stosu, który według `pve-op drift json` jest już wdrożony, gdy etykietę PR-a trzyma inny stos. Tak samo traktuje stos, który się różni, ale najstarsza niewdrożona zmiana jest nowsza niż scalenie PR-a (chyba że PR ma tam plik, którego `drift` nie porównuje). Gdy wszystkie stosy PR-a są zgodne, a etykieta została, zadanie mówi, że do sprawdzenia jest sama etykieta, i wymienia pliki, których `drift` nie potwierdza. Gdy Linear albo `pve-op` nie odpowiada, te PR-y zostają w kolejce na następny dzień, a zadanie kończy się błędem. Raz w tygodniu pojawia się komentarz-podsumowanie w zadaniu „Audyt po scaleniu: tygodniowe podsumowania” (skrypt znajduje je po kluczu `audyt-po-scaleniu:podsumowania`, a gdy go nie ma, tworzy; `archiwizuj-zakonczone` nigdy go nie archiwizuje). PR-y scalone przed 2026-12-01 trafiają tylko na listę zaległości w podsumowaniu. Naprawa znaleziska to osobne zadanie.
 
 ```bash
 python3 .ai/platform/engine/higiena/kod/po_scaleniu.py skanuj          # znaleziska, nic nie zapisuje

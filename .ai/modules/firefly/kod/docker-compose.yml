@@ -8,7 +8,7 @@
 # Sekrety tylko w ./.env, wzór: .env.example.
 services:
   db:
-    image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+    image: postgres:18.7@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
     environment:
       POSTGRES_DB: firefly
       POSTGRES_USER: firefly
@@ -25,7 +25,7 @@ services:
     mem_reservation: 64m
     restart: unless-stopped
   app:
-    image: fireflyiii/core:version-6.7.23@sha256:7dcdf25e2cbed5370c4e42ddd641835f04e30fd11818befc88a3831b08214613
+    image: fireflyiii/core:version-6.7.25@sha256:725ab52491ee85353234440e831e649b6bf35de84c6d2ee283324cfe055f0d60
     depends_on:
       db:
         condition: service_healthy
