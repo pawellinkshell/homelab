@@ -566,7 +566,7 @@ class PerStack(unittest.TestCase):
 
     def test_all_deployed_names_only_the_stack_with_a_file_copied_by_hand(self):
         # drift shows both as deployed; what keeps the label is the file drift does not compare (#1744)
-        by_hand = ".ai/modules/paperless/kod/nowy-plik.env.example"
+        by_hand = ".ai/modules/paperless/kod/nowy-plik.py"
         self.done = {"firefly", "paperless"}
         made = self.cykl(self.waiting(901, self.FIREFLY, by_hand))
         self.assertEqual([m[1] for m in made], ["audyt-po-scaleniu:niewdrozony:paperless:901"])

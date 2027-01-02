@@ -286,12 +286,14 @@ def find_unreviewed(merged, runs, docs_only=frozenset()):
 
 
 def stacks_of(pr):
-    """Stacks a labelled PR waits for, by the rule that sets the label; None among them = unknown
-    (no stack found, or GitHub cut the file list)."""
+    """(stack, True when it has a file `pve-op drift` does not compare) for each stack a labelled PR waits
+    for, by the rules that set the label; stack None = unknown (none found, or GitHub cut the file list)."""
     files = [{"filename": f["path"], "status": "removed" if f.get("changeType") == "DELETED" else ""}
              for f in pr.get("files") or []]
-    stacks = sorted(pr_flow("pr-etykiety").deploy_dirs(files)) if files else []
-    return stacks + [None] * (not stacks or len(files) < pr.get("changedFiles", 0))
+    pe = pr_flow("pr-etykiety")
+    stacks = [(s, pe.drift_blind([row[0] for row in pe.stack_files(files) if row[1] == s]))
+              for s in sorted(pe.deploy_dirs(files))]
+    return stacks + [(None, True)] * (not stacks or len(files) < pr.get("changedFiles", 0))
 
 
 def find_undeployed(labelled, now):
@@ -303,11 +305,11 @@ def find_undeployed(labelled, now):
             continue
         hours = (now - merged).total_seconds() / 3600
         if hours > GRACE_H:
-            for stack in stacks_of(pr):
+            for stack, by_hand in stacks_of(pr):
                 f = finding("niewdrozony", pr, ":" + stack if stack else "",
                             "%sscalony %s (%d h temu), nadal `%s`"
                             % ("stos `%s`, " % stack if stack else "", pr["mergedAt"], int(hours), DO_WDROZENIA))
-                out.append(dict(f, stos=stack))
+                out.append(dict(f, stos=stack, reczny=by_hand))
     return out
 
 
@@ -586,15 +588,25 @@ def recheck_pending(pending, findings, known, seen, recheck):
     return ok
 
 
-def stack_jobs(waiting, created):
+def holding(findings, done):
+    """Keys of the findings that hold the label of their PR: its stacks that drift does not show as
+    deployed; when all are, those with a file copied by hand; else the first, so the PR cannot vanish."""
+    prs = {}
+    for f in findings:
+        prs.setdefault(f["pr"], []).append(f)
+    return {f["key"] for rows in prs.values() for f in (
+        [f for f in rows if f["stos"] not in done] or [f for f in rows if f["reczny"]] or rows[:1])}
+
+
+def stack_jobs(waiting, findings, created):
     """Linear writes for the PRs that wait for a stack: one issue per stack, or a comment on its open
     audit issue. A PR named by an open deploy task of the stack is left queued: if that task is closed
-    and the label is still on, the next run reports it (HOM-2272). So is a stack already deployed, while
-    another one of its PR is not."""
-    deploys, done, groups = open_deploys(), deployed_stacks(), {}
-    behind = {f["pr"] for f in waiting if f["stos"] not in done}
+    and the label is still on, the next run reports it (HOM-2272). So is a stack that does
+    not hold the label. `findings`: every stack finding, also those filed before."""
+    deploys, groups = open_deploys(), {}
+    hold = holding({f["key"]: f for f in findings + waiting}.values(), deployed_stacks())
     for f in waiting:
-        if f["stos"] in done and f["pr"] in behind:
+        if f["key"] not in hold:
             continue
         ident = covering(f, deploys)
         if ident:
@@ -630,7 +642,7 @@ def report(findings, st, now, max_new, proba, seen=None, recheck=None):
     waiting = [f for f in new if f.get("stos")]
     if waiting:
         try:
-            jobs += stack_jobs(waiting, created)
+            jobs += stack_jobs(waiting, [f for f in findings if "stos" in f], created)
         except (RuntimeError, OSError, subprocess.SubprocessError) as e:
             print("po_scaleniu: %d findings stay queued, Linear or pve-op unreadable: %s" % (len(waiting), e),
                   file=sys.stderr)
