@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests for .ai/platform/engine/handoff/kod/handoff with a fake `claude` binary (HOM-85, HOM-218)."""
+import datetime as dt
 import json
 import os
 import subprocess
@@ -611,6 +612,41 @@ class HandoffTest(unittest.TestCase):
         # a working session counts whatever the issue says
         self.agents({"id": "abc123", "sessionId": "abc123-1", "kind": "background", "state": "working"})
         self.assertEqual(self.run_h("--check").returncode, 6)
+
+    def test_stuck_session_is_named_in_the_message(self):
+        # HOM-2319 A4: 1acfe352 stayed `working` for days after a hook erased its notification
+        self.assertEqual(self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 2 deploy manifests").returncode, 0)
+        job = self.tmp / "jobs/abc123"
+        job.mkdir(parents=True)
+        row = {"id": "abc123", "sessionId": "abc123-1", "kind": "background", "state": "working"}
+
+        def check(hours, *args, tasks=0, **extra):
+            at = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=hours)
+            (job / "state.json").write_text(json.dumps({
+                "updatedAt": at.isoformat().replace("+00:00", "Z"), "inFlight": {"tasks": tasks}}))
+            self.agents({**row, **extra})
+            return self.run_h(*(args or ("--check",)), HANDOFF_JOBS_DIR=str(self.tmp / "jobs"))
+
+        for extra, process in (({}, "no process"), ({"pid": 7, "status": "idle"}, "process 7 idle")):
+            r = check(50, **extra)
+            self.assertEqual(r.returncode, 6)  # only the message changes
+            self.assertIn("abc123 looks stuck", r.stderr)
+            self.assertIn(process, r.stderr)
+            self.assertIn("50 h", r.stderr)
+        # the same issue (exit 8) says it too
+        r = check(50, "--issue", "HOM-82", "Continue HOM-82: PR 3 after the deploy")
+        self.assertEqual(r.returncode, 8)
+        self.assertIn("abc123 looks stuck", r.stderr)
+        # a short pause, a long background task, a turn in progress, a waiting approval: not stuck
+        for r in (check(3, pid=7, status="idle"), check(50, pid=7, status="idle", tasks=1),
+                  check(50, pid=7, status="busy"), check(50, state="blocked")):
+            self.assertEqual(r.returncode, 6)
+            self.assertNotIn("stuck", r.stderr)
+        (job / "state.json").unlink()  # age unknown: no claim
+        self.agents(row)
+        r = self.run_h("--check", HANDOFF_JOBS_DIR=str(self.tmp / "jobs"))
+        self.assertEqual(r.returncode, 6)
+        self.assertNotIn("stuck", r.stderr)
 
     def test_broken_agents_output_does_not_block(self):
         self.assertEqual(self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 2 deploy manifests").returncode, 0)
