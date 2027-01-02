@@ -61,6 +61,10 @@ install_from_main $OR/claude-managed-settings.json $ETC/claude-code/managed-sett
 # HOM-660: Codex agent steps (Orca runs) get the same gate as a managed hook, no full-access sandbox.
 install_from_main $OR/codex-requirements.toml $ETC/codex/requirements.toml 644
 install_from_main $OR/codex-managed-config.toml $ETC/codex/managed_config.toml 644
+# HOM-790: commit-msg hook for every homelab clone here; /etc/gitconfig last, it switches the hook on.
+install_from_main .ai/platform/engine/checks/kod/hooks/commit-msg $ETC/homelab-git/hooks/commit-msg 755
+install_from_main $OR/gitconfig-homelab $ETC/homelab-git/config 644
+install_from_main $OR/gitconfig $ETC/gitconfig 644
 # HOM-82: plan check and executor of the host-op workflow, root-owned like the gate.
 HOSTOP=${HOMELAB_REPO_SYNC_HOSTOP:-/usr/local/lib/host-op/hostop.py}
 # HOM-2138: the shared verdict hostop.review_ok loads from its own directory, installed first.

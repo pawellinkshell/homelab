@@ -1,5 +1,5 @@
 {
-  "description": "CT 104 Orca engine (HOM-1275). Not here: Jev gate, managed settings and host-op checker with its werdykt (installed by homelab-repo-sync).",
+  "description": "CT 104 Orca engine (HOM-1275). Not here: Jev gate, managed settings, the commit-msg hook with its gitconfig and host-op checker with its werdykt (installed by homelab-repo-sync).",
   "targets": ["104"],
   "requires": ["/etc/caddy/orca-auth.env"],
   "files": [

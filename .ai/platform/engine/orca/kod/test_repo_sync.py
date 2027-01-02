@@ -269,7 +269,10 @@ class RepoSync(unittest.TestCase):
                 "claude-code/managed-settings.d/10-wspolne.json"),
                (".ai/platform/engine/orca/kod/claude-managed-settings.json", "claude-code/managed-settings.json"),
                (".ai/platform/engine/orca/kod/codex-requirements.toml", "codex/requirements.toml"),
-               (".ai/platform/engine/orca/kod/codex-managed-config.toml", "codex/managed_config.toml"))
+               (".ai/platform/engine/orca/kod/codex-managed-config.toml", "codex/managed_config.toml"),
+               (".ai/platform/engine/checks/kod/hooks/commit-msg", "homelab-git/hooks/commit-msg"),
+               (".ai/platform/engine/orca/kod/gitconfig-homelab", "homelab-git/config"),
+               (".ai/platform/engine/orca/kod/gitconfig", "gitconfig"))
 
     def installed(self, rel):
         with open(os.path.join(self.etc, rel)) as f:
@@ -299,6 +302,35 @@ class RepoSync(unittest.TestCase):
         self.assertIn("10-wspolne.json missing", r.stdout)
         for _, inst in self.MANAGED:
             self.assertEqual(self.installed(inst), "kept\n")
+
+    def test_system_gitconfig_turns_the_commit_hook_on_for_homelab_only(self):
+        """HOM-790 A3: the files the sync installs, in a temp etc, with real commits."""
+        checks = os.path.join(HERE, "..", "..", "checks", "kod")
+        os.makedirs(os.path.join(self.etc, "homelab-git", "hooks"))
+        shutil.copy(os.path.join(HERE, "gitconfig"), self.etc)
+        shutil.copy(os.path.join(checks, "hooks", "commit-msg"), os.path.join(self.etc, "homelab-git", "hooks"))
+        with open(os.path.join(HERE, "gitconfig-homelab")) as f:
+            text = f.read()
+        self.assertIn("hooksPath = /etc/homelab-git/hooks\n", text)
+        with open(os.path.join(self.etc, "homelab-git", "config"), "w") as f:
+            f.write(text.replace("= /etc/", "= %s/" % self.etc))
+        env = {k: v for k, v in self.env.items() if k != "GIT_CONFIG_NOSYSTEM"}
+        env["GIT_CONFIG_SYSTEM"] = os.path.join(self.etc, "gitconfig")
+        url = "https://github.com/pawellinkshell/homelab"
+        for name, remote, bad_passes in (("git", url + ".git", False), ("bare", url, False),
+                                         ("other", "https://github.com/x/homelab.git", True)):
+            with self.subTest(name):
+                repo = os.path.join(self.root, "repo-" + name)
+                shutil.copytree(checks, os.path.join(repo, ".ai/platform/engine/checks/kod"),
+                                ignore=shutil.ignore_patterns("__pycache__"))
+                self.git(repo, "init", "-q")
+                self.git(repo, "remote", "add", "origin", remote)
+                commit = lambda msg: subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", msg], cwd=repo,
+                                                    capture_output=True, text=True, env=env, timeout=60)
+                bad = commit("bez typu")
+                self.assertEqual(bad.returncode == 0, bad_passes, bad.stderr)
+                good = commit("feat: hook on (HOM-790)")
+                self.assertEqual(good.returncode, 0, good.stderr)
 
 
 if __name__ == "__main__":
