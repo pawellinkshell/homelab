@@ -80,6 +80,11 @@ STATUS_STATE = {"in_progress": "pending", "success": "success", "failure": "fail
                 "action_required": "pending"}
 
 
+def backoff_gap(fails):
+    """Seconds to the next try after `fails` failed writes of one content in a row (HOM-846)."""
+    return 0 if fails < MAX_FAILS else min(BACKOFF_BASE * 2 ** (fails - MAX_FAILS), BACKOFF_MAX)
+
+
 def sha_state(out):
     """The state a commit status shows for an outcome: pending, success or failure (HOM-865)."""
     return STATUS_STATE[out.conclusion or out.status]
@@ -370,8 +375,8 @@ class Reporter:
         fails = mine.get("fails", 0) + 1 if mine.get("fail_sig") == sig else 1
         out = {k: v for k, v in mine.items() if k != "sig"}
         out.update(fails=fails, fail_sig=sig)
-        if fails >= MAX_FAILS:
-            gap = min(BACKOFF_BASE * 2 ** (fails - MAX_FAILS), BACKOFF_MAX)
+        gap = backoff_gap(fails)
+        if gap:
             out["next_try"] = self.clock() + gap
             self.out("merge-guard: %s PR #%d: %s; błąd %d z rzędu, ponowię za %d min"
                      % (what, pr, str(error)[:300], fails, gap // 60))
@@ -508,7 +513,7 @@ class Reporter:
     def success_written(self, pr, sha):
         """HOM-861 A2: this reporter's `merge-guard` status of the head is `success` on GitHub: its
         last write worked (a failed or waiting write drops `sig`) and no other PR on the SHA wrote
-        another state since. Only then may the merge run in the same tick."""
+        another state since. Only then may the merge run (HOM-847: on any tick)."""
         mine = self.state["checks"].get(str(pr)) or {}
         return (mine.get("sha") == sha and bool(mine.get("sig")) and not mine.get("fails")
                 and self._by_sha().get(sha) == "success")

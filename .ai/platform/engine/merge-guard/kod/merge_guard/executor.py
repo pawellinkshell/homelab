@@ -28,8 +28,8 @@ What it does per action of `engine.decide` (one action per PR head and tick):
   into WAIT on `scalenie` and the reporter writes `success`. Class C is merged by the owner
   (ASK_OWNER_MERGE), never here: only `tryb.MERGING` (A, B) reaches the merge.
 - The merge (HOM-824; a live PR only, so never under the fuse): in the same tick once
-  the reporter wrote `success` on the head (HOM-861, `merge_now`), else on the next WAIT on
-  `scalenie` (so `success` is always reported before the merge), the executor runs
+  the reporter wrote `success` on the head (HOM-861, `merge_now`), else on the first WAIT or RETRY
+  on `scalenie` after that write worked (`Reporter.success_written`, HOM-847), the executor runs
   `.ai/platform/engine/pr-flow/kod/automerge <PR>` with `MERGE_GUARD_EXECUTOR=1` (the same gates, the squash pinned to the head SHA) under the
   key `mg:<pr>:<sha>:automerge`, written before the start. The merge counts only when `pulls/<n>`
   says `merged`. Anything else (refused, a conflict, the branch behind main, the kill switch, an API
@@ -67,6 +67,7 @@ import time
 from dataclasses import replace
 
 from . import engine, sources, tryb, wdrozenie
+from .github_reporter import backoff_gap
 from .model import (CLOSES, FORM_DETAIL, FORM_RETURN, PREFLIGHT_DETAIL, RUN_LIMIT_DETAIL, Action, Result, Stage,
                     State)
 from .sources import ROOT
@@ -105,8 +106,10 @@ API_EXITS = {2, 5}
 API_PERMANENT = re.compile(r"HTTP 4(?!29)\d\d")
 # HOM-861: the merge right after the `merge-guard` status was written (the same tick): GitHub may
 # not see that required status yet. Passing too; a status that never shows ends after the window.
-STATUS_LAG = re.compile(r"automerge: gh pr merge failed:.*[Rr]equired status check.*"
-                        r"(?:is expected|is in progress|pending)")
+# HOM-847: gh itself says „the base branch policy prohibits the merge” (PR state BLOCKED); the only
+# rule of `main` is the `merge-guard` status, another rule there ends after the window as well.
+STATUS_LAG = re.compile(r"automerge: gh pr merge failed:.*(?:the base branch policy prohibits the merge|"
+                        r"[Rr]equired status check.*(?:is expected|is in progress|pending))")
 # a passing API error is retried until both: more than MAX_API_RETRIES errors and API_RETRY_WINDOW
 # seconds since the first of them (HOM-861: about 1 h whatever the tick, 60 s or 300 s); then the
 # normal `nieznane` path, a failure never hides. One window per (PR, head, stage), never renewed
@@ -608,12 +611,16 @@ class Executor:
             return []
         if self.merges_left is not None and self.merges_left <= 0:
             return []  # HOM-1185: one merge per tick; the WAIT on `scalenie` merges it next tick
-        if decision.klasa == "B" and not facts.renovate:  # HOM-1078 (Renovate has no review, HOM-1185)
+        blocked = ""
+        # HOM-847: without `success` on the head `main` refuses; the reporter writes it after this
+        if self.notes is not None and not self.notes.success_written(facts.pr, facts.sha):
+            blocked = "automerge wstrzymany: status `merge-guard` głowy nie jest jeszcze zapisany"
+        elif decision.klasa == "B" and not facts.renovate:  # HOM-1078 (Renovate has no review, HOM-1185)
             blocked = self._reviews_not_passed(facts)
-            if blocked:
-                return [{"pr": facts.pr, "sha": facts.sha, "stage": Stage.MERGE.value,
-                         "action": MERGE_ACTION, "klasa": "B", "executed": False, "key": key,
-                         "outcome": "blocked", "reason": blocked[:300], "mode": "live"}]
+        if blocked:
+            return [{"pr": facts.pr, "sha": facts.sha, "stage": Stage.MERGE.value,
+                     "action": MERGE_ACTION, "klasa": decision.klasa, "executed": False, "key": key,
+                     "outcome": "blocked", "reason": blocked[:300], "mode": "live"}]
         if retry is not None:
             self._mark(retry, facts, Stage.MERGE, Action.RETRY, "retry", "automerge once more")
         # at most once: the key is on disk before automerge starts (WF-07)
@@ -637,7 +644,10 @@ class Executor:
         except OSError as e:
             code, stdout, stderr = -1, "", str(e)
         if github_api_transient(code, stderr):  # HOM-846
-            return self._merge_api(facts, decision, key, (stderr or "").strip()[-200:])
+            text = (stderr or "").strip()[-200:]
+            if STATUS_LAG.search(stderr or ""):  # the tail would be gh's hints
+                text = "ochrona main nie widzi jeszcze statusu merge-guard"
+            return self._merge_api(facts, decision, key, text)
         return self._settle(key, code, merge_detail(code, stdout, stderr))
 
     def _reviews_not_passed(self, facts):
@@ -897,18 +907,24 @@ class Executor:
         return records
 
     def _note(self, entry):
-        """The checklist comment of the merged PR, written when its text changed."""
-        if self.notes is None or entry.get("note_fails", 0) >= wdrozenie.MAX_NOTE_FAILS:
+        """The checklist comment of the merged PR, written when its text changed. HOM-847: a failed
+        write is tried again with the reporter's gaps (backoff_gap), never given up."""
+        if self.notes is None:
             return
         body = wdrozenie.note_body(entry)
         sig = wdrozenie.signature(body)
         if entry.get("note_sig") == sig:
             return
+        fails = entry.get("note_fails", 0) if entry.get("note_fail_sig") == sig else 0
+        if fails and self.clock() < entry.get("note_next", 0):
+            return
         try:
             entry["comment_id"] = self.notes.note(entry["pr"], entry.get("comment_id") or 0, body)
             entry.update(note_sig=sig, note_fails=0)
         except Exception as e:  # noqa: BLE001 - logged; tried again while the text differs
-            entry["note_fails"] = entry.get("note_fails", 0) + 1
+            # no note_sig: the failed write may have reached GitHub, so the next text is written
+            entry.update(note_sig=None, note_fails=fails + 1, note_fail_sig=sig,
+                         note_next=self.clock() + backoff_gap(fails + 1))
             self.out("merge-guard: checklist after the merge PR #%d: %s" % (entry["pr"], str(e)[:200]))
 
     def _mark(self, key, facts, stage, action, outcome, detail):

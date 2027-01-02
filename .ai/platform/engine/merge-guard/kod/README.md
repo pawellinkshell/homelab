@@ -77,7 +77,7 @@ Co robi efektor (`executor.py`) na każdym etapie:
 | `ewaluacja` | `ewaluacja_pr.zapewnij`; stan czytany w każdym przebiegu |
 | `recenzja_claude` | `pr-review <PR> --no-wait` bez ewaluacji, potem `pr-review --result` w tle |
 | `recenzja_b` (klasa B) | w tym samym przebiegu: `pr-review <PR> --no-wait --drugi` (Orca `pr-review-b`), potem `--result` |
-| `scalenie` A/B | najpierw status `success`, zaraz po jego zapisie, w tym samym przebiegu, `.ai/platform/engine/pr-flow/kod/automerge <PR>` z `MERGE_GUARD_EXECUTOR=1` (te same bramy, squash przypięty do SHA); gdy zapis statusu się nie uda, w następnym przebiegu |
+| `scalenie` A/B | najpierw status `success`, zaraz po jego zapisie, w tym samym przebiegu, `.ai/platform/engine/pr-flow/kod/automerge <PR>` z `MERGE_GUARD_EXECUTOR=1` (te same bramy, squash przypięty do SHA); gdy zapis statusu się nie uda, dopiero w przebiegu po udanym zapisie |
 | `scalenie` C | status `success` „czeka na scalenie przez właściciela” i w checkliście „Dla właściciela”; nigdy automerge |
 
 * **Idempotencja:** każda akcja ma klucz `mg:<pr>:<sha>:…` zapisany w
@@ -92,9 +92,13 @@ Co robi efektor (`executor.py`) na każdym etapie:
   właściciela.
 * **Nieudane scalenie** (konflikt, gałąź za `main`, wyłącznik `automerge-disabled`, przekroczony
   czas) to `nieznane`, nigdy `FAIL`: runda się nie pali. Jedna powtórka, potem „Dla właściciela”.
-  Chwilowy błąd API GitHuba (także status `merge-guard` jeszcze niewidoczny przy scaleniu) niczego
-  nie zapisuje; scalenie rusza w następnym przebiegu. Takie błędy merge-guard ponawia przez około
-  godzinę, potem `nieznane`.
+  Chwilowy błąd API GitHuba niczego nie zapisuje; scalenie rusza w następnym przebiegu. Tak samo
+  działa odmowa ochrony `main` („the base branch policy prohibits the merge”), gdy GitHub nie widzi
+  jeszcze zapisanego statusu `merge-guard`. Takie błędy merge-guard ponawia przez około godzinę,
+  potem `nieznane`. Dopóki zapis `success` się nie uda, `automerge` w ogóle nie rusza i godzina nie
+  biegnie ([HOM-847](https://linear.app/pawel-linkshell-homelab/issue/HOM-847)).
+* **Checklista po scaleniu:** nieudany zapis merge-guard ponawia jak zapis statusu: trzy próby co
+  przebieg, potem co 10, 20 i 30 min, bez końca.
 * **Wdrożenie klasy B:** `homelab-renowacja` (co 30 min, :20/:50) wdraża każde scalenie, robi smoke
   i przy ❌ od razu wycofuje oraz zakłada zadanie „Dla właściciela”. merge-guard czyta jego
   komentarze pod PR-em i zapisuje klucze `…:deploy`, `…:smoke`, `…:rollback` w `executor.json`
@@ -360,6 +364,14 @@ Kroki wycofania złej zmiany ([HOM-2018](https://linear.app/pawel-linkshell-home
 
 1. Włącz bezpiecznik `SHADOW_MODE=all` ([wyżej](#bezpiecznik-shadow_modeall)): merge-guard niczego
    nie scala, a status dalej zapisuje.
+   Wracasz do kodu sprzed [HOM-846](https://linear.app/pawel-linkshell-homelab/issue/HOM-846)? Poczekaj,
+   aż to polecenie nic nie wypisze. Obecny kod sam zwalnia te klucze po odczycie PR-a, także przy
+   bezpieczniku; starszy zapisałby z nich drugie `nieznane` i zapytał właściciela:
+
+   ```bash
+   pct exec 103 -- jq -r '.keys | to_entries[] | select(.value.outcome == "starting" and .value.api) | .key' /var/lib/merge-guard/executor.json
+   ```
+
 2. Scal PR z revertem. Gdy usługa działa, przy włączonym bezpieczniku sama go nie scali: po zielonym
    statusie klasy A i B scala `automerge` z sesji, każdy inny PR właściciel. Gdy usługa nie działa,
    PR nie dostanie statusu `merge-guard`: właściciel zdejmuje na chwilę regułę ochrony w

@@ -11,7 +11,7 @@ renowacja's result comments under the PR, and records the smoke (`...:smoke`) an
 
 Entry (executor.json `wdrozenia`, one per merged PR): pr, klasa, sha (head), merge_sha,
 merged_at, dirs (None = not read yet), results {dir: verdict}, status, closed, keys, comment_id,
-note_sig, note_fails.
+note_sig, and after a failed write note_fails, note_fail_sig, note_next (HOM-847).
 """
 import hashlib
 import re
@@ -20,7 +20,6 @@ from .sources import CHECKLIST_MARKER
 
 TIMEOUT = 8 * 3600   # s: renowacja runs :20/:50, skips 01:30-05:00 and defers past its pass budget
 KEEP = 20            # closed entries kept for the panel
-MAX_NOTE_FAILS = 3
 
 # The first line of each result comment of renowacja (one per dir and pass).
 LINE = re.compile(r"^\S+ `renowacja`: `([^`]+)` (.*)", re.S)

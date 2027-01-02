@@ -48,6 +48,10 @@ def load_file(name, path):
 RENOWACJA = load_file("renowacja_k5_test", os.path.join(sources.ROOT, ".ai", "platform", "services", "smoke", "kod", "renowacja.py"))
 
 
+def no_network(*a, **k):
+    raise AssertionError("renowacja called GitHub or Linear from a test: %r" % (a[:1],))
+
+
 def renowacja_comments(pr, stack, rc, out="", drift="ok", held=None, manual=None, tries=0,
                        owner=None):
     """The PR comments renowacja's own one_pass writes for one stack (its code, stubbed I/O)."""
@@ -59,6 +63,9 @@ def renowacja_comments(pr, stack, rc, out="", drift="ok", held=None, manual=None
              "wstrzymane": {stack: held} if held else {}}
     patches = {
         "load": lambda: state, "save": lambda s: None, "jev_pass": lambda s, d: None,
+        # HOM-847: these read and write the live Linear and GitHub when not stubbed
+        "zamknij_prosby": lambda d: None, "prosby_jev": lambda s, d: None, "main_stacks": lambda h: None,
+        "gh": no_network, "linear": no_network,
         "new_commits": lambda last: ([], "h" * 40), "collect": lambda c, p: p,
         "linear_open": lambda ident: True, "wdroz": lambda s, renovate=False: (rc, out),
         "fail_report": lambda s, e, o, h, d: ("HOM-900", ISSUE_URL, None),
@@ -966,6 +973,8 @@ class SameTick(K5Harness):
         rows = self.tick(src)
         self.assertEqual(rows[62]["action"], "MERGE")
         self.assertEqual(self.calls.merges, [])  # no `success` on GitHub: nothing merges
+        self.tick(src)  # the status is written after the actions of this tick (HOM-847)
+        self.assertEqual(self.calls.merges, [])
         self.tick(src)
         self.assertEqual(len(self.calls.merges), 1)
         self.assertEqual(self.statuses()[-1]["state"], "success")
@@ -1034,7 +1043,7 @@ class BranchProtection(K5Harness):
     def test_hom847_a1_no_automerge_until_the_status_is_written(self):
         """The `success` write fails for longer than API_RETRY_WINDOW: automerge never runs, no
         `nieznane`, no escalation; the merge comes once the write works."""
-        self.writer = FailingStatusWriter(fail=6)
+        self.writer = FailingStatusWriter(fail=7)
         self.restart()
         src = self.source(72)
         start = self.now
