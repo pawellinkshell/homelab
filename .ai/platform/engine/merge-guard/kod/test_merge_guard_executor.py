@@ -1256,7 +1256,8 @@ class BehindMainSync(unittest.TestCase):
         am = load_file("automerge_hom864", ex.AUTOMERGE)
         am.eval_paths = lambda matrix, files: [".claude/hooks/x.py"]
         am.override_for = lambda sha: None
-        am.call = lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, "3\n", "")
+        am.call = lambda cmd, **kw: subprocess.CompletedProcess(
+            cmd, 0, '{"ahead_by": 3, "files": [{"filename": "x", "status": "modified"}]}', "")
         reasons, _ = am.eval_gate({"headRefOid": HEAD}, [], [], lambda path, ref: "")
         return "; ".join(reasons)
 

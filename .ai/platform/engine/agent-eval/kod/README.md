@@ -159,7 +159,7 @@ Przebieg Orca dostaje w zadaniu linię `Head: <SHA>`. Krok `checkout` ([`.ai/pla
 
 `automerge` nie scala PR z tymi ścieżkami (czyta macierz i workflow z `main`, a przebiegi z rejestru Orca, nie status z GitHuba), dopóki:
 
-- głowica zawiera `origin/main` (nowy commit albo nowy `main` wymaga nowej ewaluacji);
+- głowica zawiera `origin/main` albo brakuje jej tylko commitów `main`, które nie zmieniają żadnej ścieżki `model-prompt` ([HOM-791](https://linear.app/pawel-linkshell-homelab/issue/HOM-791)). Każdy nowy commit w PR wymaga nowej ewaluacji, tak samo zmiana ścieżki `model-prompt` na `main`. Gdy lista plików `main` z GitHuba jest pusta, niepełna (limit 300) albo błędna, `automerge` traktuje to jak zmianę takiej ścieżki. Ewaluację można zacząć tylko na głowicy z aktualnym `main`, więc bez zaliczonego albo trwającego przebiegu trzeba najpierw zaktualizować gałąź;
 - jest zakończony przebieg `agent-eval-rfc` z silnika Orca, z bazą `main`, z workflow równym temu z `main` (`workflowSha`), z tym SHA w zadaniu i w `EVAL-RESULT`;
 - lista `fail` tego przebiegu nie ma nowych przypadków. Blokuje tylko FAIL przypadku według klucza; pogorszenie względem historii i kod wyjścia przebiegu nie blokują.
 - Przebieg, w którym żaden krok przypadku się nie zakończył (np. brak `claude` w `PATH`, kod 127 we wszystkich sześciu), to awaria infrastruktury, nie wynik PR ([HOM-1249](https://linear.app/pawel-linkshell-homelab/issue/HOM-1249)): `grade.py` kończy się kodem 3 z linią `EVAL-INFRA` i bez `EVAL-RESULT`, więc `automerge` nie liczy tej próby i można uruchomić ewaluację ponownie.

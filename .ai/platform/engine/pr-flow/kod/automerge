@@ -26,7 +26,8 @@ Every condition must hold, otherwise the script refuses and prints each reason:
     on the TOTP page of merge-guard-rundy (HOM-1251: a line `<PR> B <sha> HOM-xx` of the
     root-owned /etc/homelab/merge-guard-rundy); K1–K3 hold either way
   - HOM-761: when a changed file matches matrix type `model-prompt` (matrix of origin/main), the
-    head contains origin/main and the Orca registry has an `agent-eval-rfc` run of this head,
+    head contains origin/main, or main has since changed only files outside `model-prompt`
+    (HOM-791), and the Orca registry has an `agent-eval-rfc` run of this head,
     started from main's workflow, whose `grade` step reports no FAIL case. Only the first two
     graded or running runs of a head count (one retry); a run that never reached grading does
     not. Only the owner overrides it, by SHA, in the root-owned /etc/homelab/eval-override
@@ -122,6 +123,8 @@ EVAL_WORKFLOW_FILE = ".ai/orca/workflows/agent-eval-rfc.yaml"
 MATRIX_FILE = ".ai/verifiability-matrix.json"
 EVAL_TYPE = "model-prompt"
 EVAL_TRIES = 2  # one retry per head
+EVAL_RUNNING = EVAL_WORKFLOW + " still running for head"
+COMPARE_MAX_FILES = 300  # GitHub's compare API lists no more files and does not say it cut them
 EVAL_LINE = re.compile(r"^EVAL-RESULT: (\{.*\})$", re.M)
 OVERRIDE_FILE = os.environ.get("AUTOMERGE_EVAL_OVERRIDE", "/etc/homelab/eval-override")
 # HOM-1251: the owner's dismissal of review B, by SHA (merge_guard/sources.py B_LINE, the same file)
@@ -842,7 +845,7 @@ def eval_reasons(runs, sha, workflow_sha):
     failed = [described(r, res) for r, res in slots if res is not None]
     running = [r["id"][:8] for r, res in slots if res is None]
     if running:
-        out = "%s still running for head %s (run %s)" % (EVAL_WORKFLOW, sha[:7], ", ".join(running))
+        out = "%s %s (run %s)" % (EVAL_RUNNING, sha[:7], ", ".join(running))
     elif len(failed) >= EVAL_TRIES:
         out = ("%s FAILED twice for head %s: %s; push a fix, or only the owner overrides this "
                "SHA (.ai/platform/engine/agent-eval/kod/README.md)" % (EVAL_WORKFLOW, sha[:7], "; ".join(failed)))
@@ -873,12 +876,35 @@ def override_for(sha, path=None, owner=0):
     return None
 
 
+def main_moved(sha, matrix):
+    """HOM-791: (commits of main the head lacks, True when none of them changes a path that needs
+    the eval). ValueError when GitHub does not say how many; a file list that is empty, malformed
+    or cut counts as a prompt change."""
+    r = call([GH, "api", "repos/{owner}/{repo}/compare/%s...main" % sha, "--jq",
+              "{ahead_by, files: [.files[]? | {filename, status, previous_filename}]}"])
+    try:
+        res = json.loads(r.stdout) if not r.returncode else None
+    except ValueError:
+        res = None
+    ahead = res.get("ahead_by") if isinstance(res, dict) else None
+    if type(ahead) is not int or ahead < 0:
+        raise ValueError("no comparison with main")
+    files = res.get("files")
+    whole = (isinstance(files, list) and 0 < len(files) < COMPARE_MAX_FILES
+             and all(isinstance(f, dict) and isinstance(f.get("filename"), str) and f["filename"]
+                     and (f.get("status") != "renamed" or f.get("previous_filename")) for f in files))
+    return ahead, whole and not eval_paths(matrix, files)
+
+
 def eval_gate(pr, files, runs, fetch):
     """HOM-761: (refusal reasons, what allowed the merge: run id, "override" or None when the
-    PR needs no eval). Rules and the workflow come from origin/main; unreadable refuses."""
+    PR needs no eval). Rules and the workflow come from origin/main; unreadable refuses. A passed
+    or running eval of the head holds while main changes only other files (HOM-791); a new eval
+    needs a head with main (eval-glowa), so any other state of such a head asks for the update."""
     sha = pr["headRefOid"]
+    matrix = fetch(MATRIX_FILE, "main")
     try:
-        paths = eval_paths(fetch(MATRIX_FILE, "main"), files)
+        paths = eval_paths(matrix, files)
     except ValueError as e:
         return ["cannot tell from the matrix on main whether the PR needs %s: %s"
                 % (EVAL_WORKFLOW, e)], None
@@ -886,18 +912,22 @@ def eval_gate(pr, files, runs, fetch):
         return [], None
     if override_for(sha):
         return [], "override"
-    r = call([GH, "api", "repos/{owner}/{repo}/compare/main...%s" % sha, "--jq", ".behind_by"])
-    behind = r.stdout.strip()
-    if r.returncode or not behind.isdigit():
+    try:
+        behind, harmless = main_moved(sha, matrix)
+    except ValueError:
         return ["cannot tell whether head %s contains origin/main" % sha[:7]], None
-    if int(behind):
-        return ["head %s does not contain origin/main (%s commit(s) behind) and %s is required "
-                "(%s): update the branch, then run the eval for the new head"
-                % (sha[:7], behind, EVAL_WORKFLOW, paths[0])], None
+    update = ["head %s does not contain origin/main (%d commit(s) behind) and %s is required "
+              "(%s): update the branch, then run the eval for the new head"
+              % (sha[:7], behind, EVAL_WORKFLOW, paths[0])]
+    if behind and not harmless:
+        return update, None
     workflow = fetch(EVAL_WORKFLOW_FILE, "main")
     if workflow is None:
         return ["cannot read %s on main" % EVAL_WORKFLOW_FILE], None
-    return eval_reasons(runs, sha, hashlib.sha256(workflow.encode("utf-8")).hexdigest())
+    reasons, run = eval_reasons(runs, sha, hashlib.sha256(workflow.encode("utf-8")).hexdigest())
+    if behind and reasons and not reasons[0].startswith(EVAL_RUNNING):
+        return update, None
+    return reasons, run
 
 
 def merge_guard_merges(cls, env=None):

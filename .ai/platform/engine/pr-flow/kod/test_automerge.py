@@ -68,7 +68,6 @@ elif a[0] == "api" and "/contents/" in a[-1]:
         print(json.dumps([{"name": n, "type": "dir" if os.path.isdir(os.path.join(f, n)) else "file"}
                           for n in sorted(os.listdir(f))]))
     else: sys.stdout.write(open(f).read())
-elif a[0] == "api" and "/compare/main..." in a[1]: print(open(d + "/behind").read())
 elif a[0] == "api" and "/compare/" in a[1]: print(open(d + "/compare.json").read())
 elif a[0] == "api" and "/statuses" in a[-1]:  # HOM-1083: both reviews success unless a fixture
     f = d + "/statuses.json"
@@ -1440,7 +1439,6 @@ class EndToEndTest(unittest.TestCase):
                      runs=[review_run(), {**review_run(workflow="pr-review-b"), "id": "b" * 8}])
         self.content("main", ".ai/verifiability-matrix.json", MATRIX_TEXT)
         self.content("main", ".ai/orca/workflows/agent-eval-rfc.yaml", WF_TEXT)
-        (self.tmp / "behind").write_text(str(len(main)))
         (self.tmp / "compare.json").write_text(json.dumps({"ahead_by": len(main), "files": list(main)}))
 
     def eval_refusals(self, **env):
@@ -1492,13 +1490,11 @@ class EndToEndTest(unittest.TestCase):
         for text in ("", "x", "[]", "{}", '{"ahead_by": null, "files": []}',
                      '{"ahead_by": true, "files": []}', '{"ahead_by": "0", "files": []}'):
             with self.subTest(text):
-                (self.tmp / "behind").write_text("x")
                 (self.tmp / "compare.json").write_text(text)
                 [line] = self.eval_refusals()
                 self.assertIn("cannot tell whether head", line)
         for text in ('{"ahead_by": 2, "files": []}', '{"ahead_by": 2, "files": null}'):
             with self.subTest(text):
-                (self.tmp / "behind").write_text("2")
                 (self.tmp / "compare.json").write_text(text)
                 [line] = self.eval_refusals()
                 self.assertIn("does not contain origin/main", line)

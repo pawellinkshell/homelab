@@ -33,7 +33,6 @@ if a[0] == "api" and "/files?" in j: out("files.json")
 if a[:2] == ["pr", "view"] and a[-1] == "state,headRefOid" and os.path.exists(d + "/moved"): out("moved")
 if a[0] == "api" and "/contents/.ai/verifiability-matrix.json" in j: out("matrix.json")
 if a[0] == "api" and "/contents/.ai/orca/workflows/agent-eval-rfc.yaml" in j: out("workflow.yaml")
-if a[0] == "api" and "/compare/main..." in j: out("behind")
 if a[0] == "api" and "/compare/" in j: out("compare.json")
 os.execv(sys.executable, [sys.executable, d + "/gh-base", *a])
 """
@@ -98,7 +97,6 @@ class GateTest(unittest.TestCase):
 
     def main_moved(self, *names):
         """The files main changed since the PR branched, one commit each."""
-        (self.tmp / "behind").write_text("%d\n" % len(names))
         self.write("compare.json", {"ahead_by": len(names), "files": [
             {"filename": n, "status": "modified"} for n in names]})
 
@@ -223,7 +221,7 @@ class GateTest(unittest.TestCase):
             self.assertIn("moved", w.opis)
 
     def test_a3_unreadable_exits_3(self):
-        for name, text in (("matrix.json", "{}"), ("files.json", None), ("behind", "x"),
+        for name, text in (("matrix.json", "{}"), ("files.json", None), ("compare.json", "x"),
                            ("workflow.yaml", None)):
             with self.subTest(name):
                 p = self.tmp / name
@@ -279,7 +277,7 @@ class GateTest(unittest.TestCase):
 
     def test_a6_pr_without_model_prompt_paths_is_unchanged(self):
         self.write("files.json", [[{"filename": "docs/x.md"}]])
-        (self.tmp / "behind").unlink()
+        (self.tmp / "compare.json").unlink()
         self.review(0)
         self.assertEqual(self.starts(), ["pr-review"])
         self.assertNotIn("M9", self.task())
