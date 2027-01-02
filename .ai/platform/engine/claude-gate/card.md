@@ -11,7 +11,7 @@ stale_after: "2027-03-04"
 Part of [engine](../card.md). Listed in `.ai/domains/platform/domena.yaml` (context `host-access`); the engine depends on it for host commands. Runs on the [pve-control](okf:infra/compute/pve-control) plane and ASUS. Lane rules: standard [host-access](../../standards/host-access/card.md). Rules: `agent/invariants.yaml`; events: `agent/events.yaml`; agent: `agent/agent.yaml`.
 
 ## Facts
-- The agent also has write scope for the `kod/` of the `jev` engine part (all of `jev/kod/` except `jev.py` and `gate.py`; these two, `pve_gate.py` and `test_pve_gate.py` are class C; a new file not covered by `data/**`, `results/**` or `test_*.py`, for example a new script directly in `jev/kod/`, needs its own pattern), which have no agent of their own (owner consent 2027-01-01, HOM-2202). [HOM-2235]
+- The agent also has write scope for the `kod/` of the `jev` engine part (all of `jev/kod/` except the class C files `jev.py`, `gate.py`, `pve_gate.py` and `test_pve_gate.py`; a new file outside `data/**` and `results/**` needs its own pattern), which have no agent of their own (owner consent 2027-01-01, HOM-2202). [HOM-2235]
 - Account `claude` on pve and ASUS with sudo; use is decided by the owner's Homepage toggle (AI → Claude), off by default, expiring (1 h, 4 h, ...).
 - Lane 1 `ssh pve-op <op>` needs no toggle and comes first.
 - Lane 2 `ssh pve|asus <cmd>`: hard rules → read list → Jev judge; logged; snapshot before the first change; `/etc/claude-gate/lane2-mode` = `shadow` runs nothing.

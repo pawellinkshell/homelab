@@ -19,7 +19,7 @@ tools:
     - ssh pve-op drift
     - ssh pve-op deploy-diff claude-gate
     - ssh pve-op deploy claude-gate   # only after an owner merge
-write_paths: [.ai/platform/engine/claude-gate/kod/**, .ai/okf/host-access.md, .ai/platform/engine/claude-gate/card.md, .ai/platform/engine/claude-gate/generated.md, .ai/platform/engine/jev/kod/data/**, .ai/platform/engine/jev/kod/results/**, .ai/platform/engine/jev/kod/README.md, .ai/platform/engine/jev/kod/test_*.py, .ai/platform/engine/jev/kod/gate_heldout.py, .ai/platform/engine/jev/kod/measure.py, .ai/platform/engine/jev/kod/pve_gate.py, .ai/platform/engine/jev/kod/renovate_notes.py, .ai/platform/engine/jev/kod/router_replay.py, .ai/platform/engine/jev/kod/sesje_stan_pomiar.py]
+write_paths: [.ai/platform/engine/claude-gate/kod/**, .ai/okf/host-access.md, .ai/platform/engine/claude-gate/card.md, .ai/platform/engine/claude-gate/generated.md, .ai/platform/engine/jev/kod/data/**, .ai/platform/engine/jev/kod/results/**, .ai/platform/engine/jev/kod/README.md, .ai/platform/engine/jev/kod/test_gate.py, .ai/platform/engine/jev/kod/test_gate_heldout.py, .ai/platform/engine/jev/kod/test_router_replay.py, .ai/platform/engine/jev/kod/gate_heldout.py, .ai/platform/engine/jev/kod/measure.py, .ai/platform/engine/jev/kod/renovate_notes.py, .ai/platform/engine/jev/kod/router_replay.py, .ai/platform/engine/jev/kod/sesje_stan_pomiar.py]
 never:
   - bypass or rephrase past lane 2
   - install or restart claude-gate other than by `ssh pve-op deploy claude-gate` after an owner merge
