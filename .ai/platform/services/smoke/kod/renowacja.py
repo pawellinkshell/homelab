@@ -16,6 +16,8 @@ One pass:
    its CI has ended; the ask is closed when the PR is merged or closed.
    The same ask (same key, same closing) goes to every other open Renovate PR whose `merge-guard`
    status says it waits for the owner (class C merge, escalation after a failed merge; HOM-2221).
+   A head whose CI result merge-guard could not read gets its own ask about a technical block
+   (`renowacja-jev-ci:<PR>`, HOM-2317), closed with the PR.
    A PR whose Jev error ran out of tries gets its own ask (`renowacja-jev-blad:<PR>:<commit>`, HOM-2225),
    closed when Jev scores the PR or the PR is closed.
 1. Never in the backup window (01:30–05:00: a deploy may take 20 min, the window is 01:55–05:00).
@@ -180,6 +182,7 @@ JEV_CONTEXT = "jev/informacje-o-wydaniu"  # commit status Renovate's automerge w
 AUTOMERGE_LABEL = "automerge"             # renovate.json adds it to the automerge rule
 MG_CONTEXT = "merge-guard"                # its status descriptions for a head that waits for the owner
 MG_OWNER_MERGE = "Wszystkie bramy zaliczone: czeka na scalenie przez właściciela"
+MG_CI_UNKNOWN = "Czeka na właściciela: nieznany wynik CI"  # github_reporter.py `CI_UNKNOWN`
 MG_WAITS = (MG_OWNER_MERGE, "Czeka na właściciela: ", "Limit rund wyczerpany")
 CI_NAME = "Sprawdzenia PR"                 # .github/workflows/pr-checks.yml
 CI_CHECKOUT = "Pobierz repozytorium"       # its first step skipped after a title or body edit
@@ -520,7 +523,7 @@ def jev_pass(state, dry, ocena=None):
             save(state)
 
 
-JEV_ASKS = "agent-key: renowacja-jev"  # both kinds below
+JEV_ASKS = "agent-key: renowacja-jev"  # every kind below
 JEV_ASK_MARKER = JEV_ASKS + ":"
 
 
@@ -616,6 +619,8 @@ def wait_ask(p, dry, state):
     mg = (st.get(MG_CONTEXT) or {}).get("description") or ""
     if not mg.startswith(MG_WAITS):
         return
+    if mg == MG_CI_UNKNOWN:
+        return ci_unknown_ask(p, dry)
     ci, jev = ci_state(sha), st.get(JEV_CONTEXT)
     if jev and jev["state"] == "pending":
         jev = None
@@ -672,6 +677,28 @@ def wait_ask(p, dry, state):
         return
     ident, _ = linear_issue(title, desc, ask, labels=OWNER_LABELS, key=f"renowacja-jev:{num}")
     print(f"renowacja: PR #{num}: prośba do właściciela {ident}")
+
+
+def ci_unknown_ask(p, dry):
+    """HOM-2317: merge-guard could not read the CI result: a technical block, nothing for the owner to decide.
+    Its own key: with the key of the merge ask, this issue would swallow a later merge ask."""
+    num, url = p["number"], f"https://github.com/{REPO}/pull/{p['number']}"
+    title = f"Renovate: PR #{num} stoi, nieznany wynik CI"
+    desc = (f"`merge-guard` nie umie ocenić CI PR-a Renovate „{p['title']}”: {url} (commit {p['head']['sha'][:7]}; "
+            "prośbę założył automat `renowacja`, HOM-2317). Przyczyna jest w logu merge-guard w CT 103.")
+    ask = ("**Dla właściciela**\n\n"
+           f"**Co:** blokada techniczna: `merge-guard` nie umie odczytać wyniku CI aktualizacji „{p['title']}” ({url}).\n\n"
+           "**Po co:** dopóki agent nie usunie przyczyny, ten PR stoi w miejscu.\n\n"
+           "**Kroki:**\n\n"
+           "1. W samym PR-ze niczego nie zmieniaj.\n"
+           "2. Jeśli następnego dnia to zadanie nadal jest otwarte: napisz w jego komentarzu „sprawdź”.\n\n"
+           "**Jak sprawdzić:** zadanie zamyka się samo, gdy PR ma stan „Merged” albo „Closed”.\n\n"
+           "**Co agent zrobi potem:** sprawdzi w logu merge-guard, dlaczego wynik CI jest nieznany, i naprawi przyczynę.")
+    if dry:
+        print(f"[Linear] {title}\n{ask}")
+        return
+    ident, _ = linear_issue(title, desc, ask, labels=OWNER_LABELS, key=f"renowacja-jev-ci:{num}")
+    print(f"renowacja: PR #{num}: nieznany wynik CI, zadanie {ident}")
 
 
 def error_ask(p, dry, key):
@@ -756,6 +783,7 @@ def prosby_jev(state, dry):
         asks = {int(m[1]): n for n in nodes if (m := re.search(JEV_ASK_MARKER + r"(\d+)`", n["description"]))}
         errors = {int(m[2]): (n, m[1]) for n in nodes  # (issue, its key: the head may have changed since)
                   if (m := re.search(r"agent-key: (renowacja-jev-blad:(\d+):\w+)`", n["description"]))}
+        blocked = {int(m[1]): n for n in nodes if (m := re.search(JEV_ASKS + r"-ci:(\d+)`", n["description"]))}
     except Exception as e:  # noqa: BLE001 — the PR stays a draft with its comment; next pass retries
         print(f"renowacja: prośby o PR-y Renovate pominięte ({type(e).__name__}: {str(e)[:200]})",
               file=sys.stderr)
@@ -771,11 +799,11 @@ def prosby_jev(state, dry):
         opened = set()
         print(f"renowacja: lista PR-ów Renovate nieodczytana ({type(e).__name__}: {str(e)[:200]})",
               file=sys.stderr)
-    for num in sorted(held | set(asks) | set(errors) | set(failing) | opened):
+    for num in sorted(held | set(asks) | set(errors) | set(blocked) | set(failing) | opened):
         try:
             p = gh(f"repos/{REPO}/pulls/{num}")
             if p["state"] == "closed":
-                for n in filter(None, (asks.get(num), errors.get(num, (None,))[0])):
+                for n in filter(None, (asks.get(num), blocked.get(num), errors.get(num, (None,))[0])):
                     close_jev_ask(n, num, p, dry)
                 continue
             if num in errors:
