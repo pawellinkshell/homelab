@@ -67,6 +67,7 @@ import time
 from dataclasses import replace
 
 from . import engine, sources, tryb, wdrozenie
+from .github_reporter import backoff
 from .model import (CLOSES, FORM_DETAIL, FORM_RETURN, PREFLIGHT_DETAIL, RUN_LIMIT_DETAIL, Action, Result, Stage,
                     State)
 from .sources import ROOT
@@ -105,8 +106,10 @@ API_EXITS = {2, 5}
 API_PERMANENT = re.compile(r"HTTP 4(?!29)\d\d")
 # HOM-861: the merge right after the `merge-guard` status was written (the same tick): GitHub may
 # not see that required status yet. Passing too; a status that never shows ends after the window.
-STATUS_LAG = re.compile(r"automerge: gh pr merge failed:.*[Rr]equired status check.*"
-                        r"(?:is expected|is in progress|pending)")
+# HOM-847: gh's own wording of the same refusal; `merge-guard` is the only required context of main.
+STATUS_LAG = re.compile(r"automerge: gh pr merge failed:.*(?:[Rr]equired status check.*"
+                        r"(?:is expected|is in progress|pending)|"
+                        r"the base branch policy prohibits the merge)")
 # a passing API error is retried until both: more than MAX_API_RETRIES errors and API_RETRY_WINDOW
 # seconds since the first of them (HOM-861: about 1 h whatever the tick, 60 s or 300 s); then the
 # normal `nieznane` path, a failure never hides. One window per (PR, head, stage), never renewed
@@ -456,6 +459,11 @@ class Executor:
         ci_read = {r.state for r in facts.results if r.sha == facts.sha and r.stage == Stage.CI}
         changed = body is not None and self._form_retry(facts, body)
         results = list(facts.results) + list(self.stored(facts.pr))
+        if ci_read and State.UNKNOWN not in ci_read:
+            # HOM-2315: the watchdog's `nieznane` of `ci` carries a later time than the run that
+            # ended before it; a read PASS or FAIL answers it too
+            results = [r for r in results if (r.sha, r.stage, r.state)
+                       != (facts.sha, Stage.CI, State.UNKNOWN)]
         running = set(facts.running)
         for key, rec in self.state["keys"].items():
             if rec.get("pr") != facts.pr or rec.get("sha") != facts.sha \
@@ -897,18 +905,23 @@ class Executor:
         return records
 
     def _note(self, entry):
-        """The checklist comment of the merged PR, written when its text changed."""
-        if self.notes is None or entry.get("note_fails", 0) >= wdrozenie.MAX_NOTE_FAILS:
+        """The checklist comment of the merged PR, written when its text changed. A failed write is
+        tried again with the reporter's backoff and never given up (HOM-847)."""
+        if self.notes is None:
             return
         body = wdrozenie.note_body(entry)
         sig = wdrozenie.signature(body)
         if entry.get("note_sig") == sig:
             return
+        again = entry.get("note_fail_sig") == sig
+        if again and self.clock() < entry.get("note_next", 0):
+            return
         try:
             entry["comment_id"] = self.notes.note(entry["pr"], entry.get("comment_id") or 0, body)
             entry.update(note_sig=sig, note_fails=0)
         except Exception as e:  # noqa: BLE001 - logged; tried again while the text differs
-            entry["note_fails"] = entry.get("note_fails", 0) + 1
+            fails = entry.get("note_fails", 0) + 1 if again else 1
+            entry.update(note_fails=fails, note_fail_sig=sig, note_next=self.clock() + backoff(fails))
             self.out("merge-guard: checklist after the merge PR #%d: %s" % (entry["pr"], str(e)[:200]))
 
     def _mark(self, key, facts, stage, action, outcome, detail):

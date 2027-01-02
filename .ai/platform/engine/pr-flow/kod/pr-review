@@ -20,8 +20,8 @@ HOM-180: at most MAX_RUNS (5) runs per PR, counted in the Orca run registry by t
 the sixth is refused unless the owner approved it (--owner-approved allows one
 more run per call). A head SHA that already has a run is never reviewed again.
 HOM-1068: at the cap, a run whose previous run passed and whose head has the same own PR diff
-(`git patch-id --verbatim` of merge-base(origin/main, head)..head, whitespace counts (HOM-1086),
-in PR_REVIEW_REPO, default this repo, `none` off) only merged main and is not counted; neither is such a new head. A diff that
+(`git patch-id --verbatim` of merge-base(origin/main, head)..head, whitespace counts (HOM-1086)
+except in context lines (HOM-1094), in PR_REVIEW_REPO, default this repo, `none` off) only merged main and is not counted; neither is such a new head. A diff that
 cannot be compared, a changed diff (conflict resolution) or a previous FAIL counts.
 Every run after the first is incremental: the task header carries
 `Previous-Run:`/`Previous-Head:` and a block with the previous run's FAIL findings;
@@ -697,7 +697,7 @@ def merge_only(runs, head):
 
 
 def own_patch_ids(shas):
-    """HOM-1068: `git patch-id --verbatim` (whitespace counts, HOM-1086) of each head's own PR
+    """HOM-1068: `git patch-id --verbatim` (whitespace counts, HOM-1086, but not in context lines, HOM-1094) of each head's own PR
     diff (merge-base with origin/main to the head) in PR_REVIEW_REPO (default the repo of this script; `none` = off, for tests).
     None for a head that cannot be fetched or compared, or whose diff is empty."""
     repo = os.environ.get("PR_REVIEW_REPO") or ROOT
@@ -719,7 +719,10 @@ def own_patch_ids(shas):
             diff = git("diff", base.stdout.strip().decode(), sha) if not base.returncode else None
             if diff is None or diff.returncode or not diff.stdout.strip():
                 continue
-            pid = git("patch-id", "--verbatim", input=diff.stdout)  # HOM-1086: whitespace counts
+            # HOM-1094: only main changes a context line; one the PR re-indents is a -/+ pair
+            own = b"\n".join(b" " + b"".join(x.split()) if x.startswith(b" ") else x
+                             for x in diff.stdout.split(b"\n"))
+            pid = git("patch-id", "--verbatim", input=own)  # HOM-1086: whitespace counts
             if not pid.returncode and pid.stdout.split():
                 out[sha] = pid.stdout.split()[0].decode()
     except (OSError, subprocess.SubprocessError) as e:

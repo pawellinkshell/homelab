@@ -36,6 +36,13 @@ MERGE_SHA = "m" * 40
 LIVE_ALL = base.LIVE_ALL
 AB = frozenset({"A", "B"})
 ISSUE_URL = "https://linear.app/x/issue/HOM-900/wdrozenie-homepage"
+# the real stderr of a merge refused by the protection of main (only the PR number is changed)
+POLICY_REFUSAL = (
+    "automerge: gh pr merge failed: X Pull request pawellinkshell/homelab#1 is not mergeable: the "
+    "base branch policy prohibits the merge.\n"
+    "To have the pull request merged after all the requirements have been met, add the `--auto` "
+    "flag.\nTo use administrator privileges to immediately merge the pull request, add the "
+    "`--admin` flag.")
 
 
 def load_file(name, path):
@@ -57,7 +64,10 @@ def renowacja_comments(pr, stack, rc, out="", drift="ok", held=None, manual=None
                                                    "files": ["deploy/%s/x" % stack], "inne": True, "renovate": False,
                                                    "proby": tries}},
              "wstrzymane": {stack: held} if held else {}}
+    net = mock.Mock(side_effect=AssertionError("renowacja reached GitHub or Linear from a test"))
     patches = {
+        "gh": net, "linear": net, "main_stacks": lambda head: None,
+        "zamknij_prosby": lambda dry: None, "prosby_jev": lambda s, d: None,
         "load": lambda: state, "save": lambda s: None, "jev_pass": lambda s, d: None,
         "new_commits": lambda last: ([], "h" * 40), "collect": lambda c, p: p,
         "linear_open": lambda ident: True, "wdroz": lambda s, renovate=False: (rc, out),
@@ -71,6 +81,8 @@ def renowacja_comments(pr, stack, rc, out="", drift="ok", held=None, manual=None
     }
     with mock.patch.multiple(m, **patches), contextlib.redirect_stdout(io.StringIO()),             contextlib.redirect_stderr(io.StringIO()):
         m.one_pass(dt.datetime(2026, 12, 2, 12, 0))
+    if net.called:  # one_pass swallows some errors
+        raise AssertionError("renowacja reached GitHub or Linear: %s" % net.mock_calls)
     return said
 
 
@@ -692,6 +704,19 @@ class Parsing(unittest.TestCase):
                                   renowacja_comments(1, "homepage", 0, manual="stos ręczny")], 2, 0)
         self.assertIn("agent wdraża ręcznie", wdrozenie.owner_text(plain))
 
+    def test_hom2281_a2_the_helper_never_reaches_github_or_linear(self):
+        with mock.patch.object(RENOWACJA, "gh") as gh, mock.patch.object(RENOWACJA, "linear") as linear:
+            renowacja_comments(1, "homepage", 0, "ok")
+            self.assertEqual((gh.mock_calls, linear.mock_calls), ([], []))
+            for call in ("gh", "linear"):  # an unstubbed read fails the test, also when it is swallowed
+                def order(stack, call=call):
+                    with contextlib.suppress(Exception):
+                        getattr(RENOWACJA, call)("x")
+                    return 0
+                with self.subTest(call), mock.patch.object(RENOWACJA, "order", order), \
+                        self.assertRaises(AssertionError):
+                    renowacja_comments(1, "homepage", 0, "ok")
+
     def test_other_comments_are_not_results(self):
         for body in ("", "LGTM", "<!-- merge-guard:checklist -->\n**merge-guard**",
                      "✅ `inny`: `homepage` wdrożony"):
@@ -994,6 +1019,58 @@ class SameTick(K5Harness):
         self.tick(src)
         self.assertEqual(len(self.calls.merges), 2)
         self.assertEqual(self.done("AUTOMERGE")[-1]["outcome"], "merged")
+
+    def test_hom847_a1_a_branch_protection_refusal_stores_no_unknown(self):
+        """HOM-847 A1: the whole stderr of a real refusal by the protection of main (the required
+        `merge-guard` status not seen yet): nothing stored, the merge runs again."""
+        self.calls.merge_rc = [(5, POLICY_REFUSAL), (5, POLICY_REFUSAL), 0]
+        src = base.FakeSource([self.ready(67, "A")])
+        self.github.files[67] = [".ai/okf/a.md"]
+        for _ in range(2):
+            self.tick(src)
+            self.assertEqual(self.executor.stored(67), ())
+        self.tick(src)
+        self.assertEqual([x["outcome"] for x in self.done("AUTOMERGE")],
+                         ["api_transient", "api_transient", "merged"])
+
+    def test_hom847_a1_a_refusal_that_never_ends_is_still_reported(self):
+        """HOM-847 A1: no endless loop: past the window the refusal is a stored `nieznane`."""
+        self.calls.merge_rc = [(5, POLICY_REFUSAL)]
+        src = base.FakeSource([self.ready(68, "A")])
+        self.github.files[68] = [".ai/okf/a.md"]
+        for _ in range(ex.MAX_API_RETRIES + 1):
+            self.assertEqual(self.executor.stored(68), ())
+            self.tick(src)
+        self.assertEqual([r.state for r in self.executor.stored(68)], [State.UNKNOWN])
+
+    def test_hom847_a1_a_merge_conflict_is_not_passing(self):
+        text = ("automerge: gh pr merge failed: X Pull request pawellinkshell/homelab#1 is not "
+                "mergeable: the merge commit cannot be cleanly created.")
+        self.assertFalse(ex.github_api_transient(5, text))
+
+    def test_hom847_a2_the_note_after_the_merge_is_never_given_up(self):
+        """HOM-847 A2: the note is tried on MAX_FAILS ticks, then with the reporter's gap; an entry
+        latched by older code (3 failures, no next try) is written again."""
+        _, src = self.to_merge(69, "A")
+        self.merged_out(src, 69)
+        [entry] = self.executor.state["wdrozenia"].values()
+        entry.update(note_sig=None, note_fails=3)  # as older code left it
+        tries = []
+
+        def note(pr, comment_id, body):
+            tries.append(self.now)
+            raise gr.WriteError("HTTP 502", 502)
+
+        with mock.patch.object(self.reporter, "note", note):
+            for _ in range(36):  # 3 h
+                self.tick(src)
+        gaps = [b - a for a, b in zip(tries, tries[1:])]
+        self.assertEqual(gaps[:gr.MAX_FAILS + 1], [300, 300, gr.BACKOFF_BASE, 2 * gr.BACKOFF_BASE])
+        self.assertEqual(set(gaps[gr.MAX_FAILS + 1:]), {gr.BACKOFF_MAX})
+        before = len(self.notes(69))
+        for _ in range(gr.BACKOFF_MAX // 300 + 1):
+            self.tick(src)
+        self.assertEqual(len(self.notes(69)), before + 1)  # written once, then quiet
 
 
 class FakeGit:
