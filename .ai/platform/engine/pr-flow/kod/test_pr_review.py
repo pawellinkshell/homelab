@@ -1996,7 +1996,7 @@ class MergeGuardHasTheHeadTest(unittest.TestCase):
 
     def test_checklist_line_is_the_one_merge_guard_writes(self):
         """The guard reads the real text of github_reporter.py, not only this file's fixture."""
-        root = PR_REVIEW.parents[1] / "merge-guard/kod"
+        root = PR_REVIEW.parents[2] / "merge-guard/kod"
         sys.path.insert(0, str(root))
         self.addCleanup(sys.path.remove, str(root))
         from merge_guard import github_reporter

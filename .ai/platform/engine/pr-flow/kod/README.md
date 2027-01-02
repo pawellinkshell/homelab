@@ -123,7 +123,7 @@ Każdy PR agenta recenzuje agent w CT 104, w silniku Orca ([niżej](#silnik-rece
 ### Przepływ
 
 1. Agent otwiera PR (nigdy jako szkic, HOM-564) i czeka na zielone CI (zasada HOM-84 w `CLAUDE.md`).
-2. Agent uruchamia [`.ai/platform/engine/pr-flow/kod/pr-review`](pr-review) z numerem PR i treścią zadania z Lineara. Skrypt startuje w Orca workflow `pr-review` ([`.ai/orca/workflows/pr-review.yaml`](../../../../orca/workflows/pr-review.yaml)) dla commita na czubku PR (head SHA).
+2. Agent uruchamia [`.ai/platform/engine/pr-flow/kod/pr-review`](pr-review) z numerem PR i treścią zadania z Lineara. Skrypt startuje w Orca workflow `pr-review` ([`.ai/orca/workflows/pr-review.yaml`](../../../../orca/workflows/pr-review.yaml)) dla commita na czubku PR (head SHA). Gdy ten commit prowadzi już merge-guard, skrypt niczego nie liczy drugi raz: kończy się kodem 6 i wskazuje status `merge-guard`, na który trzeba czekać. Gdy merge-guard nie działa, ma włączony bezpiecznik albo jego stan jest nieznany lub starszy niż 20 minut, skrypt liczy etap 2 sam (HOM-2278).
 3. Recenzent (osobny agent Claude w CT 104, bez prawa zmian) przechodzi na ten commit i buduje macierz PASS/FAIL:
    - wiersze A: „Kryteria akceptacji” z zadania,
    - wiersze R: zasady z `CLAUDE.md` (język, dokumentacja, sekrety, adresy IP, `.github/workflows/`, zakres, commity),
@@ -240,7 +240,7 @@ Gdy recenzent trafi na limit Claude („You've hit your 5-hour limit”), przebi
 
 Pusty przebieg (HOM-1268, HOM-1332): gdy krok modelu nie wystartował (kod kroku 126/127, np. brak `claude` w PATH po `ssh`) albo zakończył się błędem bez żadnej odpowiedzi (np. Codex z kodem 1 po wyczerpaniu limitu konta w recenzji B sprzed HOM-1334, gdy recenzję B robił Codex; kod 124, czyli przekroczony czas kroku, nadal liczy się jako przebieg), przy koszcie 0 i zerze tokenów, to awaria infrastruktury, nie recenzja. `pr-review` kończy się kodem 13 (`verdict=infra`), nie wstawia komentarza ani FAIL-a, status dostaje stan `error`, który merge-guard czyta jako „nieznane” (jedna ponowna próba, bez rundy), przebieg nie liczy się do limitu, a ten sam commit można zrecenzować ponownie.
 
-Kody wyjścia: 0 PASS, 1 FAIL, 2 zły PR albo wywołanie, 3 błąd rejestru Orca, 4 przekroczony czas, 5 limit przebiegów, 6 commit już recenzowany, 7 przebieg przerwany limitem użycia (po resecie uruchom recenzję ponownie), 13 pusty przebieg bez modelu (awaria hosta, uruchom ponownie), 8 błędy formy PR albo odmowa ewaluacji, 11 ewaluacja przed recenzją ruszyła albo trwa, 12 głowica PR jest inna niż w `PR_REVIEW_GLOWICA` (ustawia ją timer; nic nie startuje).
+Kody wyjścia: 0 PASS, 1 FAIL, 2 zły PR albo wywołanie, 3 błąd rejestru Orca, 4 przekroczony czas, 5 limit przebiegów, 6 commit już recenzowany albo właśnie prowadzi go merge-guard (HOM-2278: czekaj na status `merge-guard`), 7 przebieg przerwany limitem użycia (po resecie uruchom recenzję ponownie), 13 pusty przebieg bez modelu (awaria hosta, uruchom ponownie), 8 błędy formy PR albo odmowa ewaluacji, 11 ewaluacja przed recenzją ruszyła albo trwa, 12 głowica PR jest inna niż w `PR_REVIEW_GLOWICA` (ustawia ją timer; nic nie startuje).
 
 ### Check „Orca review” na PR (HOM-101)
 
