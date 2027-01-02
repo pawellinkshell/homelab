@@ -285,7 +285,9 @@ def _attempt(r):
 def last_full(older):
     """HOM-830: the steps of the last full run among `older` [(conclusion, steps)], oldest first,
     when its form step is its only step that is not green and every run after it is a green `edited`
-    one; else None. A run stopped after the full one could be a full run cut short: None."""
+    one; else None. A run stopped after the full one could be a full run cut short: None.
+    shortcut: two edits, the first one red or cancelled, keep the FAIL until a full run; upgrade
+    when that is seen on a real PR."""
     for conclusion, rows in reversed(older):
         checkout = [c for (_, step), c in rows.items() if step == CHECKOUT_STEP]
         if checkout == ["success"]:
