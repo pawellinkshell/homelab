@@ -40,7 +40,8 @@ else:
 if [ "$1" = lista ]; then cd "$WT" && katalog; exit; fi
 mkdir -p "$HOME/.cache" "$HOME/.local/state/homelab"
 odswiez
-cd "$WT" || exit 1
-command=$(katalog "$1") || { [ $? -eq 3 ] || exit 1; echo "ct103-zadanie: no unit offers the job $1" >&2; usage; }
+# A broken worktree or catalog exits 3, never 1: exit 1 of zdarzenia-hostow raises no alarm.
+cd "$WT" || exit 3
+command=$(katalog "$1") || { [ $? -eq 3 ] || exit 3; echo "ct103-zadanie: no unit offers the job $1" >&2; usage; }
 echo "ct103-zadanie $1 @ $(git rev-parse --short HEAD)"
 exec bash -c "$command"
