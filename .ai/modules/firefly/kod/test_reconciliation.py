@@ -199,6 +199,16 @@ class Page(t.Baza):
         self.assertNotIn("brak świeżego uzgodnienia", self.page())
         self.assertIn("bez różnic", self.page())
 
+    def test_report_section(self):   # HOM-2144: the offer `uzgodnienie`, read by the daily report
+        folder = os.path.join(p.STAN, "raport")
+        p.write_section(p.load_reconciliation())   # server start before the first run: only the folder
+        self.assertEqual(os.listdir(folder), [])
+        rc.write_result({"checked": 1, "differences": []})
+        r = p.load_reconciliation()
+        with open(os.path.join(folder, "uzgodnienie.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {"schema": 1, "ts": r["ts"], "max_age": 36 * 3600, "footer": r["report"],
+                                            "stale": "🔁 Paragony: brak świeżego uzgodnienia"})
+
     def test_differences_are_linked_and_escaped(self):
         self.write(1, [{"receipt": 590, "shop": "<b>", "date": "16.11.2026", "lines": ["Kwota: 1", "Płaci: <i>"]}])
         self.assertIn(f"<a href='{p.PREFIX}/590'>&lt;b&gt; 16.11.2026</a>: Kwota: 1; Płaci: &lt;i&gt;", self.page())

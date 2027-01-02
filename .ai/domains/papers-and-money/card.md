@@ -4,7 +4,7 @@ description: Domain card of papers-and-money (Papiery i pieniądze) - contexts m
 domain: papers-and-money
 code_refs: []
 docs: [.ai/domains/README.md, .ai/modules/firefly/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T17:36:32Z}
+generated: {by: claude-code/homelab, at: 2026-12-30T23:03:13Z}
 stale_after: "2027-03-04"
 ---
 # Domain: papers-and-money
@@ -13,7 +13,7 @@ Tier 1 domain of the modular monolith (format: [okf-format](../../okf-format.md)
 
 ## Facts
 - Contexts (D4: documents stays a sub-context, mail stays here): [`.ai/domains/papers-and-money/domena.yaml` `contexts`]
-  - `mail` (Poczta): the local read-only mailbox archive and Jev triage; aggregate Wiadomość; module [poczta](okf:modules/poczta). Mail hands documents to the archive (consume folders) and to finance (document queue), and reads deadlines and the match state back for its daily report (two read-only cycles in [wiring.yaml](wiring.yaml) `cycles`).
+  - `mail` (Poczta): the local read-only mailbox archive and Jev triage; aggregate Wiadomość; module [poczta](okf:modules/poczta). Mail hands documents to the archive (consume folders) and to finance (document queue), and shows ready report sections of both in its daily report ([wiring.yaml](wiring.yaml) `bindings`; the event loops in `cycles`).
   - `documents` (Dokumenty): scanned and mailed documents with OCR, types and deadlines; aggregate Dokument; module [paperless](okf:modules/paperless). Documents come in from the owner (scans, uploads) and from mail (consume folders); the archive feeds deadlines to the panel and the daily report, receipts to finance, and a nightly export to the backup. Own glossary in `.ai/domains/documents/domena.yaml` (`parent: papers-and-money`). [`.ai/domains/documents/domena.yaml`; [wiring.yaml](wiring.yaml)]
   - `finance` (Finanse domowe): the household ledger fed by banks and the split of shared costs with the partner; aggregate Transakcja.
 - Flow between contexts: mail hands documents over through consume folders; documents feed finance with a receipt queue and a document list; finance and documents still depend on each other (a dependency cycle to resolve, described in [wiring.yaml](wiring.yaml) `cycles`). [same file, `relations`]

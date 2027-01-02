@@ -144,7 +144,7 @@ services:
     restart: unless-stopped
   # Deadlines from documents (HOM-163): static rules fill the custom fields Termin, Akcja, Kwota,
   # Załatwione through the API (account `terminy`, token in ./sekrety/terminy/token) and write
-  # ./stan/terminy.json for the daily phone report (poczta-odsiew) and, without any document
+  # ./stan/terminy.json, ./stan/raport/terminy.json for the daily phone report and, without any document
   # text, the published summary.json for Homepage (HOM-1994).
   # Then Claude reads documents the rules could not describe (HOM-166, uzupelnij.py).
   terminy:
