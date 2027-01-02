@@ -233,7 +233,8 @@ class Alarm(unittest.TestCase):
         self.cykl(self.at(0, 20, 30))
         self.cykl(self.at(0, 20, 45))
         self.assertEqual(len(self.sent), 1)
-        self.assertIn("31.12 19:33", self.sent[0]["message"])
+        for text in ("31.12 19:33", "Popraw gniazdko", "przycisk", "listwa ma prąd"):   # cause and fix, 02.01
+            self.assertIn(text, self.sent[0]["message"])
 
     def test_plug_once_a_day(self):
         self.plug = ("unavailable", self.ZANIK)

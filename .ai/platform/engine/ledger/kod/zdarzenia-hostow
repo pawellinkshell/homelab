@@ -510,7 +510,8 @@ def alarm_gniazdka(now, dry):
     else:
         return
     alarm("gniazdko:%s" % now.date(), "🔌 Gniazdko ASUS-a bez łączności",
-          opis + " Bez niego ASUS może nie wstać na nocną kopię.", dry)
+          opis + " Popraw gniazdko, naciśnij na nim przycisk i sprawdź, czy listwa ma prąd. "
+          "Bez tego ASUS może nie wstać na nocną kopię.", dry)
 
 
 def alarm_nocy(noc, events, dry):
