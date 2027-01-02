@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 REPO = next(p for p in HERE.parents if (p / ".ai").is_dir())
@@ -28,6 +29,7 @@ def load(name, path):
 
 zh = load("zdarzenia_hostow", HERE / "zdarzenia-hostow")
 zd = zh.zd
+GNIAZDKO_FN = getattr(zh, "gniazdko", None)   # the real reader; class Alarm replaces it
 kz = load("kopia_zdarzenie", REPO / ".ai/platform/services/nightly-backup/kod/kopia-zdarzenie")
 
 DEPLOY = {"ts": "2026-11-19T15:38:40+01:00", "caller": "192.168.51.15",
@@ -184,6 +186,150 @@ class Judge(unittest.TestCase):
         self.assertEqual([e["data"]["rule"] for e in out], ["noc-bez-bledow"])
         self.assertEqual(zh.judge(ev + out, "2026-11-20"), [])
         self.assertEqual(zh.judge(full_night("2026-11-20"), "2026-11-20"), [])
+
+
+class Alarm(unittest.TestCase):
+    """HOM-2267: one phone notice for an unreachable plug and one for a bad night."""
+    NOC = "2027-01-01"
+    ZANIK = dt.datetime(2026, 12, 31, 18, 33, 26, tzinfo=dt.timezone.utc)   # the real fault
+    CET = dt.timezone(dt.timedelta(hours=1))
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.sent, self.err, self.plug = [], None, ("off", self.ZANIK)
+        self.linear = []
+        nothing = lambda a, ev: 0
+        for name, value in {
+                "STAN": Path(self.tmp.name) / "stan.json", "cmd_wdrozenia": nothing,
+                "cmd_kopie": nothing, "cmd_orca": nothing, "wyslij": self.wyslij,
+                "gniazdko": lambda: self.plug, "teraz": lambda: self.now,
+                "notify": lambda *a, **k: self.linear.append(a[0])}.items():
+            p = mock.patch.object(zh, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        zd.PATH = os.path.join(self.tmp.name, "z.jsonl")
+
+    def wyslij(self, payload):
+        if not self.err:
+            self.sent.append(payload)
+        return self.err
+
+    def cykl(self, now, events=(), dry=False):
+        self.now = now
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            return zh.cmd_cykl(type("A", (), {"dry_run": dry})(), events)
+
+    def at(self, day, hour, minute=0):
+        return dt.datetime(2026, 12, 31, hour, minute, tzinfo=self.CET) + dt.timedelta(days=day)
+
+    # --- plug (A1, A3)
+    def test_plug_replay_of_the_real_fault(self):
+        self.plug = ("unavailable", self.ZANIK)
+        for hour, minute in ((19, 45), (20, 0), (20, 15)):
+            self.cykl(self.at(0, hour, minute))
+        self.assertEqual(self.sent, [])
+        self.cykl(self.at(0, 20, 30))
+        self.cykl(self.at(0, 20, 45))
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn("31.12 19:33", self.sent[0]["message"])
+
+    def test_plug_once_a_day(self):
+        self.plug = ("unavailable", self.ZANIK)
+        for day in (1, 2):
+            self.cykl(self.at(day, 17, 45))
+            self.assertEqual(len(self.sent), day - 1)
+            self.cykl(self.at(day, 18))
+            self.cykl(self.at(day, 18, 15))
+            self.assertEqual(len(self.sent), day)
+
+    def test_plug_off_or_on_is_silent(self):
+        for state in ("off", "on"):
+            self.plug = (state, self.ZANIK)
+            self.assertEqual(self.cykl(self.at(0, 23)), 0)
+        self.assertEqual(self.sent, [])
+
+    def test_plug_unreadable_fails_the_job_and_night_still_judged(self):
+        def bad():
+            raise zh.Fail("HTTP 502")
+        with mock.patch.object(zh, "gniazdko", bad):
+            self.assertEqual(self.cykl(self.at(1, 20), full_night("2026-12-30")), 3)
+        self.assertEqual(self.linear, ["2026-12-31", self.NOC])
+
+    def test_plug_state_from_ha(self):
+        """The real reader, over a fake ha-admin: exact entity only, missing entity = failure."""
+        states = [{"entity_id": zh.GNIAZDKO + "_moc", "state": "1", "last_changed": "x"},
+                  {"entity_id": zh.GNIAZDKO, "state": "unavailable",
+                   "last_changed": "2026-12-31T18:33:26.910608+00:00"}]
+        ha = load("ha_admin_cli", REPO / ".ai/platform/engine/bramka/kod/ha-admin")
+        ha.call = lambda cmd: states
+        with mock.patch.object(zh, "_modul", lambda name, path: ha):
+            state, since = GNIAZDKO_FN()
+            self.assertEqual((state, since.replace(microsecond=0)), ("unavailable", self.ZANIK))
+            states.pop()
+            with self.assertRaises(zh.Fail):
+                GNIAZDKO_FN()
+
+    def test_plug_is_the_one_the_gate_switches(self):
+        ha = load("ha_admin_gate", REPO / ".ai/platform/engine/bramka/kod/ha_admin.py")
+        self.assertEqual(zh.GNIAZDKO, ha.ASUS_LISTWA_PLUG)
+
+    # --- night (A2, A3)
+    def bad_night(self):
+        ok = [e for d in ("2026-12-30", "2026-12-31") for e in full_night(d)]
+        return ok + [step(self.NOC, "wybudzenie", "blad"), step(self.NOC, "sprawdzenie", "blad"),
+                     step(self.NOC, "poza-domem", "start")]
+
+    def test_bad_night_one_notice_even_when_already_recorded(self):
+        ev = self.bad_night()
+        ev += zh.judge(ev, self.NOC)      # the ledger and Linear already know
+        self.cykl(self.at(1, 7, 15), ev)
+        self.assertEqual(self.sent, [])
+        self.cykl(self.at(1, 7, 30), ev)
+        self.cykl(self.at(1, 7, 45), ev)
+        self.cykl(self.at(2, 7, 15), ev)
+        self.assertEqual(len(self.sent), 1)
+        for word in (self.NOC, "vzdump, kopia", "wybudzenie, sprawdzenie"):
+            self.assertIn(word, self.sent[0]["title"] + self.sent[0]["message"])
+        self.assertEqual(self.linear, [])
+
+    def test_second_rule_later_is_no_second_notice(self):
+        ev = full_night("2026-12-31") + full_night(self.NOC, kopia="blad", poza_domem=None)
+        self.cykl(self.at(1, 8), ev)
+        ev.append(step(self.NOC, "poza-domem", "blad"))
+        self.cykl(self.at(1, 9), ev)
+        self.assertEqual(len(self.sent), 1)
+
+    def test_failed_send_is_retried(self):
+        ev = self.bad_night()
+        self.err = "webhook: URLError"
+        self.assertEqual(self.cykl(self.at(1, 7, 30), ev), 3)
+        self.err = None
+        self.assertEqual(self.cykl(self.at(1, 7, 45), ev), 1)
+        self.assertEqual(len(self.sent), 1)
+
+    def test_linear_down_does_not_stop_the_notice(self):
+        def down(*a, **k):
+            raise RuntimeError("linear")
+        with mock.patch.object(zh, "notify", down):
+            self.cykl(self.at(1, 7, 30), self.bad_night())
+        self.assertEqual(len(self.sent), 1)
+
+    def test_no_notice_when_steps_could_not_be_read(self):
+        def down(a, ev):
+            raise zh.Fail("ssh docker-op")
+        with mock.patch.object(zh, "cmd_kopie", down):
+            self.assertEqual(self.cykl(self.at(1, 7, 30), self.bad_night()), 3)
+        self.assertEqual(self.sent, [])
+
+    def test_complete_night_and_dry_run_send_nothing(self):
+        ok = full_night("2026-12-31") + full_night(self.NOC)
+        self.assertEqual(self.cykl(self.at(1, 12), ok), 0)
+        self.cykl(self.at(1, 12), self.bad_night(), dry=True)
+        self.assertEqual(self.sent, [])
+        self.cykl(self.at(1, 12), self.bad_night())     # a dry run marks nothing as sent
+        self.assertEqual(len(self.sent), 1)
 
 
 class Import(unittest.TestCase):
@@ -347,7 +493,8 @@ class OrcaRuns(unittest.TestCase):
         try:
             zh.cmd_wdrozenia, zh.cmd_kopie = ok("wdrozenia"), ok("kopie")
             zh.cmd_orca, zh.nights_to_judge = bad, lambda now: []
-            with contextlib.redirect_stderr(io.StringIO()):
+            with contextlib.redirect_stderr(io.StringIO()), \
+                    mock.patch.object(zh, "alarm_gniazdka", lambda now, dry: None):
                 rc = zh.cmd_cykl(type("A", (), {"dry_run": True})(), [])
         finally:
             zh.cmd_wdrozenia, zh.cmd_kopie, zh.cmd_orca, zh.nights_to_judge = saved
