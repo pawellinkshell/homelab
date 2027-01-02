@@ -29,7 +29,7 @@ class RealGate(t.DeployBase):
             p = mock.patch.object(po, name, value, create=True)
             p.start()
             self.patches.append(p)
-        self.files = {s: real(s) for s in [*(s for s, _, _ in po.GATE_FILES), *po.GATE_TESTS]}
+        self.files = {s: real(s) for s in [*(s for s, _, _ in po.GATE_FILES), *po.GATE_TESTS, *po.GATE_TEST_DATA]}
         self.old = {}
         for s, d, m in po.GATE_FILES:
             self.old[d] = f"# old {d}\n"

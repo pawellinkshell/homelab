@@ -14,6 +14,7 @@ import json
 import os
 import random
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -2848,6 +2849,7 @@ class GateDeploy(DeployBase):
         self.commit({**{s: self.version(s, n) for s, _, _ in po.GATE_FILES},
                      ".ai/platform/engine/claude-gate/kod/test_claude_gate.py": "# tests\n",
                      ".ai/platform/engine/jev/kod/test_pve_gate.py": "# tests\n",
+                     ".ai/platform/engine/jev/kod/data/pve_gate.jsonl": "{}\n",
                      ".ai/platform/engine/claude-gate/kod/manifest.json": manifest(["pve"], [
                          fe("/usr/local/sbin/extra")]),
                      ".ai/platform/engine/claude-gate/kod/extra": "never installed\n", **extra})
@@ -2949,6 +2951,7 @@ class GateDeploy(DeployBase):
                 self.up = {"health": [False], "late": [True, False]}.get(case, [])
                 self.why = "gate-error" if case == "probe" else None
                 self.calls.clear()
+                shutil.rmtree(po.BACKUP_DIR, ignore_errors=True)   # the cases run within one second
                 with mock.patch.object(po, "write_file", broken_write if case == "swap" else real):
                     rc, out = self.main("deploy", "claude-gate")
                 self.assertEqual(rc, 1, out)
