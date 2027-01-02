@@ -33,7 +33,8 @@ if a[0] == "api" and "/files?" in j: out("files.json")
 if a[:2] == ["pr", "view"] and a[-1] == "state,headRefOid" and os.path.exists(d + "/moved"): out("moved")
 if a[0] == "api" and "/contents/.ai/verifiability-matrix.json" in j: out("matrix.json")
 if a[0] == "api" and "/contents/.ai/orca/workflows/agent-eval-rfc.yaml" in j: out("workflow.yaml")
-if a[0] == "api" and "/compare/main..." in j and ".behind_by" in j: out("behind")
+if a[0] == "api" and "/compare/main..." in j: out("behind")
+if a[0] == "api" and "/compare/" in j: out("compare.json")
 os.execv(sys.executable, [sys.executable, d + "/gh-base", *a])
 """
 
@@ -74,7 +75,7 @@ class GateTest(unittest.TestCase):
         self.write("files.json", [PROMPT])
         (self.tmp / "matrix.json").write_text(ta.MATRIX_TEXT)
         (self.tmp / "workflow.yaml").write_text(ta.WF_TEXT)
-        (self.tmp / "behind").write_text("0\n")
+        self.main_moved()
         self.env.update({"PR_REVIEW_EWALUACJA": str(ROOT), "WF_SHA": ta.WF_SHA,
                          "PR_REVIEW_EVAL_LOCK": str(self.tmp / "eval.lock"),
                          "AUTOMERGE_EVAL_OVERRIDE": str(self.tmp / "no-override")})
@@ -94,6 +95,12 @@ class GateTest(unittest.TestCase):
         r = subprocess.run(self.cmd(*args), capture_output=True, text=True, env=self.env)
         self.assertEqual(r.returncode, code, r.stdout + r.stderr)
         return r
+
+    def main_moved(self, *names):
+        """The files main changed since the PR branched, one commit each."""
+        (self.tmp / "behind").write_text("%d\n" % len(names))
+        self.write("compare.json", {"ahead_by": len(names), "files": [
+            {"filename": n, "status": "modified"} for n in names]})
 
     def starts(self):
         p = self.tmp / "starts"
@@ -174,9 +181,20 @@ class GateTest(unittest.TestCase):
         self.assertEqual(self.starts(), [])
 
     def test_a3_behind_main_exits_8(self):
-        (self.tmp / "behind").write_text("2\n")
+        self.main_moved("docs/x.md", "CLAUDE.md")
         self.assertIn("behind", self.review(8).stderr)
         self.assertEqual(self.starts(), [])
+
+    def test_hom791_a1_harmless_main_keeps_a_passed_or_running_eval(self):
+        """No eval starts on a head without main: its checkout (eval-glowa) would refuse it."""
+        self.main_moved("docs/x.md")
+        self.assertIn("behind", self.review(8).stderr)
+        self.add(ta.eval_run(status="running", output=""))
+        self.review(11)
+        self.assertEqual(self.starts(), [])
+        self.add(ta.eval_run())
+        self.review(0)
+        self.assertEqual(self.starts(), ["pr-review"])
 
     def test_a3_head_moved_during_the_check_exits_3(self):
         """The file list is of the current head: when that is not the checked one, the list (here
