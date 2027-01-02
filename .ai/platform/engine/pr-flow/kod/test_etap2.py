@@ -1335,7 +1335,7 @@ class InterleavingTest(unittest.TestCase):
                         with ENV:  # one supervisor at a time reads the run id from here
                             outcome.append(tail)
                             with mock.patch.dict(os.environ, {"ETAP2_PRZEBIEG": przebieg}):
-                                self.code = et.licz(number, sha)  # publishes, removes the lock
+                                self.code = et.licz(number, sha, pid)  # publishes, removes the lock
                         running.discard(pid)
                         after()
                     return self.code
