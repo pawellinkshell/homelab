@@ -564,6 +564,19 @@ class PerStack(unittest.TestCase):
         made = self.cykl(self.waiting(901, self.FIREFLY, self.PAPERLESS))
         self.assertEqual([m[1] for m in made], ["audyt-po-scaleniu:niewdrozony:firefly:901"])
 
+    def test_all_deployed_names_only_the_stack_with_a_file_copied_by_hand(self):
+        # drift shows both as deployed; what keeps the label is the file drift does not compare (#1744)
+        by_hand = ".ai/modules/paperless/kod/nowy-plik.env.example"
+        self.done = {"firefly", "paperless"}
+        made = self.cykl(self.waiting(901, self.FIREFLY, by_hand))
+        self.assertEqual([m[1] for m in made], ["audyt-po-scaleniu:niewdrozony:paperless:901"])
+
+    def test_deployed_stack_stays_silent_the_day_after(self):
+        # the waiting stack was filed yesterday, so today only the deployed one is left in the queue
+        self.done = {"firefly"}
+        self.assertEqual(len(self.cykl(self.waiting(901, self.FIREFLY, self.PAPERLESS))), 1)
+        self.assertEqual(self.cykl(self.waiting(901, self.FIREFLY, self.PAPERLESS)), [])
+
     def test_deployed_stacks_come_from_drift(self):
         drift = {"components": [{"name": "firefly", "state": "differs"}, {"name": "paperless", "state": "ok"}]}
         with mock.patch.object(ps.subprocess, "run", side_effect=[
