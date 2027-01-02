@@ -20,6 +20,9 @@
       "mode": "0644",
       "enable": [
         "wiedza-budowa.timer"
+      ],
+      "restart": [
+        "wiedza-budowa.timer"
       ]
     },
     {
@@ -55,6 +58,9 @@
       "dest": "/etc/systemd/system/ct103-modules-weekly.timer",
       "mode": "0644",
       "enable": [
+        "ct103-modules-weekly.timer"
+      ],
+      "restart": [
         "ct103-modules-weekly.timer"
       ]
     },
@@ -137,6 +143,9 @@
       "mode": "0644",
       "enable": [
         "ct103-metryki.timer"
+      ],
+      "restart": [
+        "ct103-metryki.timer"
       ]
     },
     {
@@ -144,6 +153,9 @@
       "dest": "/etc/systemd/system/ct103-langfuse.timer",
       "mode": "0644",
       "enable": [
+        "ct103-langfuse.timer"
+      ],
+      "restart": [
         "ct103-langfuse.timer"
       ]
     },
