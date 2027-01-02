@@ -6,7 +6,7 @@ description: Platform stack `gniazdo-109` in CT 109 - owner of the Docker socket
 domain: platform
 code_refs: [.ai/infra/compute/gniazdo-109/kod/docker-compose.yml, .ai/infra/compute/gniazdo-109/kod/manifest.json, .ai/infra/compute/gniazdo-109/module.yaml]
 docs: [.ai/infra/compute/gniazdo-109/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-31T10:30:00Z}
+generated: {by: claude-code/homelab, at: 2027-01-02T07:32:43Z}
 stale_after: "2027-03-30"
 ---
 # Compute `gniazdo-109`: Docker socket of CT 109
@@ -20,7 +20,7 @@ Tier 0 unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo): a co
 - The Beszel agent has no LAN port: the hub runs in the same CT; it reaches Docker only through `beszel-proxy`. [`.ai/infra/compute/gniazdo-109/kod/docker-compose.yml`]
 - Outside the repo: `beszel-agent.env` (600, `KEY=` hub public key) and `beszel-agent-data/` (fingerprint). [`.ai/infra/compute/gniazdo-109/kod/README.md`]
 - Homepage: no own tile, the stack has no page. Backup: nightly vzdump of CT 109. Updates: Renovate for the images, deployed by renowacja (`AUTO`). [`.ai/infra/compute/gniazdo-109/kod/README.md`]
-- A new deploy from zero (owner's key copy, order, rollback): README „Pierwsze wdrożenie”, „Wycofanie”.
+- A new deploy from zero (key copy, order, rollback; every host command is run by the agent through `pve-op` or `pve-ask`, deleting or reverting steps need the owner's explicit „tak” in chat): README „Pierwsze wdrożenie”, „Wycofanie”.
 
 ## Do
 1. A new socket client gets its own proxy service, its own internal network and an offer in `module.yaml`; the binding goes to `.ai/domains/wiring.yaml`.
