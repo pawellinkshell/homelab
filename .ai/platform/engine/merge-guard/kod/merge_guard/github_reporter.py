@@ -352,6 +352,11 @@ def checklist_body(row, plan, out, conflicted=False):
 
 # ---------- the reporter ----------
 
+def backoff(fails):
+    """Seconds to wait after `fails` failed writes of one content in a row, 0: the next tick."""
+    return 0 if fails < MAX_FAILS else min(BACKOFF_BASE * 2 ** (fails - MAX_FAILS), BACKOFF_MAX)
+
+
 class Reporter:
     """Writes the check and the comment of every PR head whose content changed."""
 
@@ -374,8 +379,8 @@ class Reporter:
         fails = mine.get("fails", 0) + 1 if mine.get("fail_sig") == sig else 1
         out = {k: v for k, v in mine.items() if k != "sig"}
         out.update(fails=fails, fail_sig=sig)
-        if fails >= MAX_FAILS:
-            gap = min(BACKOFF_BASE * 2 ** (fails - MAX_FAILS), BACKOFF_MAX)
+        gap = backoff(fails)
+        if gap:
             out["next_try"] = self.clock() + gap
             self.out("merge-guard: %s PR #%d: %s; błąd %d z rzędu, ponowię za %d min"
                      % (what, pr, str(error)[:300], fails, gap // 60))
