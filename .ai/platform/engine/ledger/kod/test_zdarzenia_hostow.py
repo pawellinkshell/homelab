@@ -306,6 +306,20 @@ class Alarm(unittest.TestCase):
             self.assertIn(word, self.sent[0]["title"] + self.sent[0]["message"])
         self.assertEqual(self.linear, [])
 
+    def test_first_run_after_the_merge_tells_only_today_and_yesterday(self):
+        """No saved keys yet, nights 01.01 and 02.01 both bad: which old nights the phone still gets."""
+        ev = self.bad_night() + [step("2027-01-02", "wybudzenie", "blad")]
+        ev += [e for d in ("2027-01-03", "2027-01-04") for e in full_night(d)]
+        for day, hour, nights in ((2, 7, []), (2, 8, [self.NOC, "2027-01-02"]), (3, 7, []),
+                                  (3, 8, ["2027-01-02"]), (4, 8, [])):
+            with self.subTest(day=day, hour=hour):
+                self.sent.clear()
+                zh.STAN.with_name("zdarzenia-hostow-alarmy.json").unlink(missing_ok=True)
+                self.cykl(self.at(day, hour), ev)
+                self.assertEqual([n for n in (self.NOC, "2027-01-02", "2027-01-03", "2027-01-04")
+                                  if any(n in m["title"] for m in self.sent)], nights)
+                self.assertEqual(len(self.sent), len(nights))
+
     def test_second_rule_later_is_no_second_notice(self):
         ev = full_night("2026-12-31") + full_night(self.NOC, kopia="blad", poza_domem=None)
         self.cykl(self.at(1, 8), ev)
