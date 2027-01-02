@@ -459,6 +459,11 @@ class Executor:
         ci_read = {r.state for r in facts.results if r.sha == facts.sha and r.stage == Stage.CI}
         changed = body is not None and self._form_retry(facts, body)
         results = list(facts.results) + list(self.stored(facts.pr))
+        if ci_read and State.UNKNOWN not in ci_read:
+            # HOM-2315: the watchdog's `nieznane` of `ci` carries a later time than the run that
+            # ended before it; a read PASS or FAIL answers it too
+            results = [r for r in results if (r.sha, r.stage, r.state)
+                       != (facts.sha, Stage.CI, State.UNKNOWN)]
         running = set(facts.running)
         for key, rec in self.state["keys"].items():
             if rec.get("pr") != facts.pr or rec.get("sha") != facts.sha \
