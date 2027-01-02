@@ -1,7 +1,10 @@
 smoke:
   checks:
-    - {name: logowanie, kind: custom, fn: firefly_login}
-    - {name: API, kind: custom, fn: firefly_api}
+    # the login form renders only when the app, its config and sessions work
+    - {name: logowanie, kind: gate, path: firefly, body: ['name="_token"', 'name="password"']}
+    # no token: API tokens are full access; a JSON 401 shows the API, its router and the auth layer answer
+    - {name: API, kind: gate, path: firefly-api, status: 401, accept: application/vnd.api+json, json: true}
+  login: {protocol: formularz-csrf, port: 8100, name: firefly-iii}
   e2e:
     port: 8213
     expect: '(?i)firefly|login'

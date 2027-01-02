@@ -1,10 +1,17 @@
 smoke:
   checks:
-    - {name: API, kind: custom, fn: paperless_api}
-    - {name: wyszukiwanie, kind: custom, fn: paperless_search}
+    - {name: API, kind: gate, path: paperless, status: [200, 302, 401, 403]}
+    - {name: wyszukiwanie, kind: gate-read, paths: ['/api/documents/?page_size=1&query={query}'], count: count}
     - {name: MCP, kind: http, port: 8130, path: /health, body: '"ok"'}
     - {name: MCP bez tokenu, kind: http, port: 8130, path: /mcp, status: 401}
   known: {query: umowa}
+  gate:
+    read: '/api/documents/?page_size=1'
+    writes:  # a nonexistent object or an invalid body: harmless even if the gate let it through
+      - {method: DELETE, path: /api/documents/0/}
+      - {method: POST, path: /api/tags/, body: '{}'}
+      - {method: PATCH, path: /api/documents/0/, body: '{}'}
+  login: {protocol: basic, port: 8000}
   e2e:
     port: 8202
     expect: 'Paperless'

@@ -4,7 +4,7 @@ description: odsiew triage of the mail archive: labels, rule tree, Jev, reports,
 domain: papers-and-money
 code_refs: [.ai/modules/poczta/kod/odsiew.py, .ai/modules/poczta/kod/render.py, .ai/modules/poczta/kod/drzewo-regul.txt, .ai/modules/poczta/kod/test_odsiew.py, .ai/modules/poczta/kod/roundcube-plugin/raport_poczty/**]
 docs: [.ai/platform/engine/jev/kod/README.md, .ai/modules/poczta/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-30T23:03:13Z}
+generated: {by: claude-code/homelab, at: 2027-01-02T10:47:00Z}
 stale_after: "2027-02-11"
 ---
 # Mail triage: odsiew, reports, documents

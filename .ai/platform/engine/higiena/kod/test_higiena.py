@@ -7,6 +7,7 @@ import json
 import os
 import tempfile
 import unittest
+import unittest.mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _loader = importlib.machinery.SourceFileLoader("higiena", os.path.join(HERE, "higiena"))
@@ -277,6 +278,54 @@ class Cykl(unittest.TestCase):
         h.save_state({"ostatni": dt.datetime.now().astimezone().isoformat()})
         self.assertEqual(h.cykl(proba=True), 0)
         self.assertEqual(self.calls, [])
+
+
+    def lost_start(self, age_h=24):
+        """A start whose answer never came, `age_h` hours ago; returns the title it asked for."""
+        self.cands = [{"rodzaj": "nazwy", "gdzie": ["x"], "opis": "o"}]
+
+        def lost(wf, **kw):
+            self.fake_start(wf, **kw)
+            raise h.rejestr.RejestrError("HTTP 504")
+        with unittest.mock.patch.object(h.rejestr, "start", lost), self.assertRaises(RuntimeError):
+            h.cykl()
+        self.assertTrue(os.path.exists(h.STAN), "the request left no trace")
+        st = self.state()
+        st["start"] = (h.now_local() - dt.timedelta(hours=age_h)).isoformat()
+        h.save_state(st)
+        return self.calls[0][2]["title"]
+
+    def test_late_run_is_adopted_not_started_again(self):
+        # HOM-772 A3: the server made the run after the recovery window
+        title = self.lost_start()
+        self.cur = {"id": "run-late", "status": "running"}
+        listed = [{"id": "other", "workflow": "higiena", "title": title[:-3]},
+                  {"id": "run-late", "workflow": "higiena", "title": title + " [start:00000000]"}]
+        with unittest.mock.patch.object(h.rejestr, "runs", lambda: listed):
+            self.assertEqual(h.cykl(), 0)
+        self.assertEqual([c[0] for c in self.calls], ["start"])
+        self.assertEqual((self.state()["run"], self.state()["kandydaci"]), ("run-late", 1))
+
+    def test_unreadable_registry_starts_nothing_and_keeps_the_request(self):
+        self.lost_start()
+        before = self.state()
+        with unittest.mock.patch.object(h.rejestr, "runs", side_effect=h.rejestr.RejestrError("down")), \
+                self.assertRaises(RuntimeError):
+            h.cykl()
+        self.assertEqual([c[0] for c in self.calls], ["start"])
+        self.assertEqual(self.state(), before)
+
+    def test_missing_run_waits_while_young_then_starts(self):
+        with unittest.mock.patch.object(h.rejestr, "runs", lambda: []):
+            self.lost_start(age_h=0)
+            self.assertEqual(h.cykl(), 0)
+            self.assertEqual([c[0] for c in self.calls], ["start"])
+            st = self.state()
+            st["start"] = (h.now_local() - dt.timedelta(hours=2)).isoformat()
+            h.save_state(st)
+            self.assertEqual(h.cykl(), 0)
+        self.assertEqual([c[0] for c in self.calls], ["start", "start"])
+        self.assertEqual(self.state()["run"], "run-1")
 
 
 class Workflow(unittest.TestCase):

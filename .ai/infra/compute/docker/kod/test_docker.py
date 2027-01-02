@@ -143,7 +143,8 @@ class Builds(unittest.TestCase):
             with open(users, "w") as f:
                 f.write("ja@dom.pl:{BLF-CRYPT}$2y$xx\n")
             with modules(d, {"files": [], "probes": {"mail": {"kind": "dovecot", "container": "mail-imap",
-                                                                "users": "/opt/mail/u.passwd"}}}), \
+                                                                "users": "/opt/mail/u.passwd"}},
+                             "dumps": {}}), \
                     mock.patch.object(op, "open", lambda p, *a, **kw: open(users if p == "/opt/mail/u.passwd" else p,
                                                                           *a, **kw), create=True):
                 calls = call("sonda mail")[3]
@@ -151,22 +152,60 @@ class Builds(unittest.TestCase):
         self.assertEqual(calls, [["docker", "exec", "mail-imap", "doveadm", "mailbox", "list", "-u", "ja@dom.pl"]])
 
     def test_module_list_allows_less_when_bad(self):
-        good = {"files": ["/opt/demo/stan/a.jsonl"], "probes": {}}
+        good = {"files": ["/opt/demo/stan/a.jsonl"], "probes": {}, "dumps": {"demo": [{"service": "db"}]}}
         with tempfile.TemporaryDirectory() as d:
             with modules(d, good):
                 self.assertEqual(call("czytaj /opt/demo/stan/a.jsonl")[0], 0)
-            bad = ("{", {"files": ["/opt/demo/stan/../../etc/shadow"], "probes": {}},
-                   {"files": ["/etc/shadow"], "probes": {}}, {"files": ["/opt/demo/stan/a.jsonl"]},
+                self.assertEqual(call("zrzut demo")[0], 0)
+            bad = ("{", {**good, "files": ["/opt/demo/stan/../../etc/shadow"]},
+                   {**good, "files": ["/etc/shadow"]}, {"files": ["/opt/demo/stan/a.jsonl"]},
+                   {**good, "dumps": {"demo": []}}, {**good, "dumps": {"../x": [{"service": "db"}]}},
+                   {**good, "dumps": {"demo": [{"service": "a;b"}]}}, {**good, "dumps": {"demo": ["db"]}},
                    {**good, "probes": {"demo": {"kind": "dovecot", "container": "x;y", "users": "/opt/demo/u"}}})
             for data in bad:
                 with self.subTest(data=data), modules(d, data):
                     self.assertEqual(call("czytaj /opt/demo/stan/a.jsonl")[0], 2)
+                    self.assertEqual(call("zrzut demo")[::3], (2, []))
             with mock.patch.object(op, "MODULES", os.path.join(d, "brak.json")):
                 self.assertEqual(call("czytaj /opt/demo/stan/a.jsonl")[0], 2)
                 self.assertEqual(call("df")[0], 0)   # the rest still works
-            with modules(d, {"files": [], "probes": {"demo": {"kind": "other", "container": "c", "users": "/opt/demo/u"}}}):
+            with modules(d, {"files": [], "dumps": {},
+                             "probes": {"demo": {"kind": "other", "container": "c", "users": "/opt/demo/u"}}}):
                 rc, _, _, calls, _ = call("sonda demo")
                 self.assertEqual((rc, calls), (2, []))
+
+
+class Dump(unittest.TestCase):
+    """HOM-2156: the caller names a stack of the list and nothing else."""
+    SPEC = [{"service": "app", "kind": "sqlite", "path": "/data/app.db"}]
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        m = modules(d.name, {"files": [], "probes": {}, "dumps": {"demo": self.SPEC}})
+        m.__enter__()
+        self.addCleanup(m.__exit__, None, None, None)
+
+    def test_runs_the_installed_script_with_the_listed_databases(self):
+        run = [op.sys.executable, "-I", op.DUMP]
+        self.assertEqual(call("zrzut demo")[3], [[*run, "dump", "demo", json.dumps(self.SPEC)]])
+        self.assertEqual(call("potwierdz demo 0123456789ab")[3], [[*run, "confirm", "demo", "0123456789ab"]])
+
+    def test_failure_passes_through(self):
+        with mock.patch.object(Fake, "__call__", lambda *a, **kw: mock.Mock(returncode=1)):
+            self.assertEqual(call("zrzut demo")[0], 1)
+
+    def test_refuses(self):
+        for raw in ("zrzut", "zrzut other", "zrzut ../demo", "zrzut demo /data/other.db", "zrzut demo '[]'",
+                    "zrzut -h", "potwierdz demo", "potwierdz other 0123456789ab", "potwierdz demo main",
+                    "potwierdz demo '0123456;id'", "potwierdz demo 0123456789ab x"):
+            with self.subTest(raw=raw):
+                self.assertEqual(call(raw)[::3], (2, []))
+
+    def test_same_script_as_the_smoke_component(self):
+        smoke = os.path.join(HERE, *[".."] * 4, "platform", "services", "smoke", "kod", "pre_deploy_dump.py")
+        with open(smoke, "rb") as a, open(os.path.join(HERE, "pre_deploy_dump.py"), "rb") as b:
+            self.assertEqual(a.read(), b.read(), "copy the smoke file over the one in this folder")
 
 
 # What ct101-op allowed before its list came from the module contracts (HOM-2123 A2).
@@ -189,7 +228,8 @@ class SameAsBefore(unittest.TestCase):
         self.addCleanup(p.stop)
 
     def test_read_list(self):
-        files, probes = op.modules()
+        files, probes, dumps = op.modules()
+        self.assertEqual(set(dumps), {"firefly", "jellyfin", "navidrome", "paperless", "poczta", "spliit"})
         self.assertEqual(set(op.READ) | set(files), TODAY_READ)
         self.assertEqual(len(op.READ) + len(files), len(TODAY_READ))
         self.assertEqual(probes, {"poczta": {"kind": "dovecot", "container": "poczta-dovecot", "users": TODAY_USERS}})
@@ -220,7 +260,8 @@ class Files(unittest.TestCase):
             m = json.load(f)
         self.assertEqual(m["targets"], ["101"])
         self.assertEqual({x["src"]: x["dest"] for x in m["files"]},
-                         {"moduly.json": op.MODULES, "ct101-op": "/usr/local/sbin/ct101-op",
+                         {"moduly.json": op.MODULES, "pre_deploy_dump.py": op.DUMP,
+                          "ct101-op": "/usr/local/sbin/ct101-op",
                           "ct/porty-sso.service": "/etc/systemd/system/porty-sso.service"})
 
 

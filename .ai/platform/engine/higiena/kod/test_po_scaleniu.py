@@ -16,6 +16,7 @@ spec = importlib.util.spec_from_file_location("po_scaleniu", HERE / "po_scaleniu
 ps = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ps)
 
+OPEN_DEPLOYS, DEPLOYED_STACKS = ps.open_deploys, ps.deployed_stacks  # the real ones, PerStack replaces them
 NOW = dt.datetime(2026, 12, 10, 12, 0, tzinfo=dt.timezone.utc)
 SHA = "a" * 40
 OLD = "b" * 40
@@ -32,8 +33,8 @@ def event(etype, number, sha, run_id, ts="2026-12-08T09:30:00+01:00", workflow="
 
 
 def pr(number=900, head=SHA, merged="2026-12-08T10:00:00Z", labels=(), comments=(), author="pawel",
-       branch="hom-1-x"):
-    return {"number": number, "title": "t", "url": "https://github.com/owner/homelab/pull/%d" % number,
+       branch="hom-1-x", files=()):
+    return {"files": [{"path": f} for f in files], "changedFiles": len(files), "number": number, "title": "t", "url": "https://github.com/owner/homelab/pull/%d" % number,
             "headRefOid": head, "mergedAt": merged, "headRefName": branch, "author": {"login": author},
             "labels": [{"name": l} for l in labels],
             "comments": [c if isinstance(c, dict) else
@@ -479,6 +480,187 @@ class PendingRecheck(unittest.TestCase):
     def test_failed_live_read_keeps_the_finding_unfiled(self):
         queued = self.queued()
         self.assertEqual(self.cykl(queued), ([], [queued[0]["key"]]))
+
+
+class PerStack(unittest.TestCase):
+    """HOM-2272: PRs that wait for the same stack give one issue, none when its deploy task names them."""
+
+    FIREFLY, PAPERLESS = ".ai/modules/firefly/kod/paragony.py", ".ai/modules/paperless/kod/docker-compose.yml"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.calls, self.deploys, self.done, self.oldest = [], [], set(), {}
+
+        def fake_linear(*args, body):
+            self.calls.append((args, body))
+            return "HOM-%d" % (1000 + len(self.calls))
+        for p in (mock.patch.object(ps, "STATE", Path(self.tmp.name) / "stan.json"),
+                  mock.patch.object(ps, "linear", fake_linear),
+                  mock.patch.object(ps, "open_deploys", lambda: self.deploys),
+                  mock.patch.object(ps, "deployed_stacks", lambda: (self.done, self.oldest)),
+                  mock.patch.object(ps, "SUMMARY_ISSUE", "HOM-1")):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def waiting(self, number, *files):
+        return pr(number, labels=["do-wdrożenia"], files=files)
+
+    def cykl(self, *prs, rc=0):
+        """One run over `prs`: the Linear writes except the weekly summary, as (command, target or key, body)."""
+        self.calls.clear()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(ps.report(ps.find_undeployed(prs, NOW), ps.load_state(), NOW, 10, False,
+                                       {"niewdrozony": {p["number"] for p in prs}}), rc)
+        return [(a[0], a[1] if a[0] == "comment" else a[a.index("--key") + 1], body) for a, body in self.calls
+                if not any("tydzien" in x for x in a)]
+
+    def task(self, title, text="", ident="HOM-2089"):
+        return {"identifier": ident, "title": title, "description": text, "comments": {"nodes": []}}
+
+    def test_three_prs_of_one_stack_give_one_issue(self):  # A1
+        made = self.cykl(*(self.waiting(n, self.FIREFLY) for n in (901, 902, 903)))
+        self.assertEqual([m[:2] for m in made], [("create", "audyt-po-scaleniu:niewdrozony:firefly:903")])
+        for n in (901, 902, 903):
+            self.assertIn("#%d" % n, made[0][2])
+        self.assertEqual(ps.load_state()["oczekujace"], {})
+        self.assertEqual(self.cykl(*(self.waiting(n, self.FIREFLY) for n in (901, 902, 903))), [])
+
+    def test_pr_named_by_the_open_deploy_task_gets_no_issue(self):  # A2
+        for task in (self.task("Wdrożyć firefly z main (#901)"),
+                     self.task("Wdrożenie: firefly", "- https://github.com/o/r/pull/901"),
+                     dict(self.task("Wdrożenie firefly"), comments={"nodes": [{"body": "doszedł #901"}]})):
+            self.deploys = [task]
+            self.assertEqual(self.cykl(self.waiting(901, self.FIREFLY)), [], task)
+        # the task was closed and the label is still there: now it is reported
+        self.deploys = []
+        self.assertEqual(len(self.cykl(self.waiting(901, self.FIREFLY))), 1)
+
+    def test_other_issues_do_not_hide_a_pr(self):
+        for task in (self.task("Paragony: sprawdzenie po wdrożeniu firefly", "#901"),
+                     self.task("Wdrożyć firefly-import", "#901"), self.task("Wdrożyć firefly", "#9011")):
+            self.assertIsNone(ps.covering(ps.find_undeployed([self.waiting(901, self.FIREFLY)], NOW)[0], [task]))
+
+    def test_second_stack_without_a_task_is_reported(self):  # A3
+        self.deploys = [self.task("Wdrożyć firefly", "#901")]
+        made = self.cykl(self.waiting(901, self.FIREFLY, self.PAPERLESS))
+        self.assertEqual([m[:2] for m in made], [("create", "audyt-po-scaleniu:niewdrozony:paperless:901")])
+
+    def test_linear_silent_keeps_the_pr_queued(self):  # A4
+        def silent():
+            raise RuntimeError("timeout")
+        for source in ("open_deploys", "deployed_stacks"):
+            with mock.patch.object(ps, source, silent):
+                self.assertEqual(self.cykl(self.waiting(901, self.FIREFLY), rc=1), [])
+            self.assertEqual(list(ps.load_state()["oczekujace"]), ["audyt-po-scaleniu:niewdrozony:901:firefly"])
+        self.assertEqual(len(self.cykl(self.waiting(901, self.FIREFLY))), 1)
+
+    def test_deployed_stack_is_not_reported_while_another_one_waits(self):
+        self.done = {"firefly"}
+        made = self.cykl(self.waiting(901, self.FIREFLY, self.PAPERLESS))
+        self.assertEqual([m[1] for m in made], ["audyt-po-scaleniu:niewdrozony:paperless:901"])
+        # every stack deployed, the label still on: the PR must not vanish
+        self.done = {"firefly", "paperless"}
+        made = self.cykl(self.waiting(901, self.FIREFLY, self.PAPERLESS))
+        self.assertEqual([m[1] for m in made], ["audyt-po-scaleniu:etykieta:firefly:901"])
+
+    def test_all_deployed_names_only_the_stack_with_a_file_copied_by_hand(self):
+        # drift shows both as deployed; what keeps the label is the file drift does not compare (#1744)
+        by_hand = ".ai/modules/paperless/kod/nowy-plik.py"
+        self.done = {"firefly", "paperless"}
+        made = self.cykl(self.waiting(901, self.FIREFLY, by_hand))
+        self.assertEqual([m[1] for m in made], ["audyt-po-scaleniu:etykieta:paperless:901"])
+        # HOM-2308 A4: only the label is left to check, and the issue names the files
+        self.assertIn("sama etykieta", made[0][2])
+        self.assertIn("`%s`" % by_hand, made[0][2])
+        self.assertNotIn(self.FIREFLY, made[0][2])
+        self.assertNotIn("czekają na wdrożenie", made[0][2])
+        # the next run recognises its own title and key
+        self.assertIsNotNone(ps.covering(ps.find_undeployed([self.waiting(901, by_hand)], NOW)[0],
+                                         [self.task(ps.LABEL_TITLE % "paperless", "#901")]))
+
+    def test_stack_that_differs_by_a_later_change_is_not_reported(self):  # HOM-2308 A1, A3
+        # merged 10:00Z = 11:00+01:00
+        for number, oldest, filed in ((901, "2026-12-08T11:00:01+01:00", 0), (902, "2026-12-08T11:00:00+01:00", 1),
+                                      (903, "2026-12-08T10:30:00+01:00", 1)):
+            self.oldest = {"firefly": ps.parse_ts(oldest)}
+            self.assertEqual(len(self.cykl(self.waiting(number, self.FIREFLY))), filed, oldest)
+
+    def test_later_change_hides_only_its_own_stack(self):  # HOM-2308 A1
+        self.oldest = {"firefly": NOW}
+        made = self.cykl(self.waiting(901, self.FIREFLY, self.PAPERLESS))
+        self.assertEqual([m[1] for m in made], ["audyt-po-scaleniu:niewdrozony:paperless:901"])
+        self.assertIn("czekają na wdrożenie", made[0][2])
+        # paperless is deployed too: firefly alone keeps the label, and its deploy clears it
+        self.done = {"paperless"}
+        self.assertEqual(self.cykl(self.waiting(902, self.FIREFLY, self.PAPERLESS)), [])
+
+    def test_later_change_does_not_hide_a_file_drift_does_not_compare(self):  # HOM-2308 A2
+        self.oldest = {"paperless": NOW}
+        made = self.cykl(self.waiting(901, ".ai/modules/paperless/kod/nowy-plik.py"))
+        self.assertEqual([m[1] for m in made], ["audyt-po-scaleniu:niewdrozony:paperless:901"])
+        self.assertIn("czekają na wdrożenie", made[0][2])
+
+    def test_deployed_stack_stays_silent_the_day_after(self):
+        # the waiting stack was filed yesterday, so today only the deployed one is left in the queue
+        self.done = {"firefly"}
+        self.assertEqual(len(self.cykl(self.waiting(901, self.FIREFLY, self.PAPERLESS))), 1)
+        self.assertEqual(self.cykl(self.waiting(901, self.FIREFLY, self.PAPERLESS)), [])
+
+    def test_deployed_stacks_come_from_drift(self):
+        when = "2026-12-08T11:00:00+01:00"
+        drift = {"components": [{"name": "firefly", "state": "differs", "oldest": when},
+                                {"name": "spliit", "state": "differs", "oldest": None},
+                                {"name": "beets", "state": "error", "oldest": when},  # not read to the end
+                                {"name": "paperless", "state": "ok", "oldest": None}]}
+        with mock.patch.object(ps.subprocess, "run", side_effect=[
+                subprocess.CompletedProcess([], 1, json.dumps(drift), ""),
+                subprocess.CompletedProcess([], 0, "nothing to do: x\n", "")]):
+            self.assertEqual(DEPLOYED_STACKS(), ({"paperless", "pve-op"}, {"firefly": ps.parse_ts(when)}))
+        refused = subprocess.CompletedProcess([], 1, "", "backup window")
+        with mock.patch.object(ps.subprocess, "run", return_value=refused), self.assertRaises(RuntimeError):
+            DEPLOYED_STACKS()
+
+    def test_later_pr_joins_the_open_audit_issue(self):
+        key = self.cykl(self.waiting(901, self.FIREFLY))[0][1]
+        self.deploys = [self.task(ps.STACK_TITLE % "firefly", "#901\n`agent-key: %s`" % key, "HOM-7")]
+        made = self.cykl(self.waiting(901, self.FIREFLY), self.waiting(902, self.FIREFLY))
+        self.assertEqual([m[:2] for m in made], [("comment", "HOM-7")])
+        self.assertIn("#902", made[0][2])
+        self.assertNotIn("#901", made[0][2])
+
+    def test_waiting_pr_does_not_join_an_open_label_issue(self):
+        # closing the label issue would hide the deploy that waits (HOM-2308)
+        self.done = {"paperless"}
+        key = self.cykl(self.waiting(901, ".ai/modules/paperless/kod/nowy-plik.py"))[0][1]
+        self.deploys = [self.task(ps.LABEL_TITLE % "paperless", "#901\n`agent-key: %s`" % key, "HOM-7")]
+        self.done = set()
+        self.assertEqual([m[:2] for m in self.cykl(self.waiting(902, self.PAPERLESS))],
+                         [("create", "audyt-po-scaleniu:niewdrozony:paperless:902")])
+
+    def test_old_keys_per_pr(self):
+        # queued before HOM-2272: replaced by the stack finding; filed before it: not filed again
+        old = ps.finding("niewdrozony", pr(901), "", "x")
+        ps.save_state({"znane": {"audyt-po-scaleniu:niewdrozony:902": {"issue": "HOM-5"}}, "tygodnie": [],
+                       "oczekujace": {old["key"]: old}})
+        made = self.cykl(self.waiting(901, self.FIREFLY), self.waiting(902, self.FIREFLY))
+        self.assertEqual([m[1] for m in made], ["audyt-po-scaleniu:niewdrozony:firefly:901"])
+        self.assertEqual(ps.load_state()["oczekujace"], {})
+
+    def test_cut_file_list_is_reported_without_a_stack_too(self):
+        cut = dict(self.waiting(901, self.FIREFLY), changedFiles=150)
+        self.assertEqual([f["stos"] for f in ps.find_undeployed([cut], NOW)], ["firefly", None])
+
+    def test_open_deploys_reads_every_page_and_raises_on_a_bad_answer(self):
+        def page(ident, more):
+            return subprocess.CompletedProcess([], 0, json.dumps({"issues": {
+                "nodes": [{"identifier": ident}], "pageInfo": {"hasNextPage": more, "endCursor": "c1"}}}), "")
+        with mock.patch.object(ps.subprocess, "run", side_effect=[page("HOM-1", True), page("HOM-2", False)]) as r:
+            self.assertEqual([i["identifier"] for i in OPEN_DEPLOYS()], ["HOM-1", "HOM-2"])
+            self.assertIn('after: "c1"', r.call_args[0][0][-1])
+        for bad in (subprocess.CompletedProcess([], 5, "", "x"), subprocess.CompletedProcess([], 0, "{}", "")):
+            with mock.patch.object(ps.subprocess, "run", return_value=bad), self.assertRaises(RuntimeError):
+                OPEN_DEPLOYS()
 
 
 class ReadOnly(unittest.TestCase):

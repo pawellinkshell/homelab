@@ -3,7 +3,7 @@ type: Module
 description: Module jellyfin - the film server in CT 101 on :8096, context media of personal-data; read-only film library, Intel QSV transcoding, Tailscale `movies`, deployed automatically.
 code_refs: [.ai/modules/jellyfin/kod/**]
 docs: [.ai/modules/jellyfin/kod/README.md, .ai/infra/nodes/network/kod/README.md, .ai/infra/nodes/lenovo/kod/README.md, .ai/platform/standards/sso/card.md, .ai/platform/standards/updates/kod/README.md, .ai/infra/compute/docker/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-25T14:42:52Z}
+generated: {by: claude-code/homelab, at: 2026-12-30T22:54:21Z}
 stale_after: "2027-03-04"
 ---
 # Module: jellyfin
@@ -20,7 +20,7 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 - Secrets: `/opt/jellyfin/.env` holds only `TS_AUTHKEY` (one-time key, used only while the node is logged out). Standard: [secrets](okf:platform/standards/secrets). [compose; `.ai/modules/jellyfin/kod/.env.example`]
 - Backup: `/opt/jellyfin` (`config`: database, users, settings; `ts-state`) in vzdump of CT 101; films in PBS `host/media-library-auto` (daily 7, weekly 4); the cache has no copy by design; `/mnt/crucial/media` is not among the sources of the offsite restic copy. Standard: [backup](okf:platform/standards/backup). [`.ai/platform/services/nightly-backup/kod/immich-pbs-backup`; `.ai/platform/services/nightly-backup/kod/moduly.json` `offsite`; `.ai/platform/services/nightly-backup/kod/kopia-poza-domem` `RUNNER_SOURCES`; README „Kopia i aktualizacje”]
 - Monitoring: Gatus „Jellyfin” on `http://192.168.51.12:8096`; Homepage tile „Jellyfin” in group „Zdjęcia, filmy i muzyka”; smoke `jellyfin` expects `Healthy` on the health path. [Gatus config of the start panel; the start panel's services.yaml; `.ai/platform/services/smoke/kod/smoke.py`]
-- Updates: Renovate merges non-major image bumps and renowacja deploys them with smoke and rollback (`AUTO`); majors stay with the owner. WUD follows only `X.Y` tags (`wud.tag.include`). [`.ai/platform/services/smoke/kod/renowacja.py` `AUTO`; compose `labels`; `.ai/platform/standards/updates/kod/README.md`]
+- Updates: Renovate merges non-major image bumps and renowacja deploys them (`AUTO`) after a database dump, without a rollback on ❌ (HOM-2156, [DEPLOY.md](@/deploy/DEPLOY.md)); majors stay with the owner. WUD follows only `X.Y` tags (`wud.tag.include`). [`.ai/platform/services/smoke/kod/renowacja.py` `AUTO`; compose `labels`; `.ai/platform/standards/updates/kod/README.md`]
 
 ## Glossary
 - QSV: Intel Quick Sync hardware transcoding on the iGPU through the render device.

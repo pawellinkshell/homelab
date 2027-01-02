@@ -185,7 +185,7 @@ Reguły przy każdym przebiegu oznaczają tagiem **`do-claude`** dokument, w kt�
 
 ```bash
 cd /opt/paperless
-# obraz z Claude Code: po zmianie Dockerfile buduje go `ssh pve-op app-deploy paperless` (HOM-417);
+# obraz z Claude Code: po zmianie Dockerfile buduje go wdrożenie `python3 .ai/platform/services/smoke/kod/wdroz.py paperless` (HOM-417);
 # ręcznie tylko przy pierwszym uruchomieniu albo poza wdrożeniem:
 docker compose build --pull terminy && docker compose up -d terminy
 # token subskrypcji (właściciel): `claude setup-token` na komputerze z przeglądarką, wartość do Hasła
@@ -357,11 +357,11 @@ iPhone w domu ma Tailscale wyłączony (On Demand), więc w domu używaj adresu 
 
 ## Wdrożenie (CT 101)
 
-Zmiany plików z repo wdraża `pve-op` według `manifest.json` (HOM-130):
+Zmiany plików z repo wdraża `pve-op` według `manifest.json` (HOM-130), zawsze przez `wdroz.py`. Samo `app-deploy` pomija zrzut bazy i test po wdrożeniu:
 
 ```bash
 ssh pve-op app-diff paperless      # co się zmieni
-ssh pve-op app-deploy paperless    # kopiuje pliki z manifestu i restartuje wskazane kontenery
+python3 .ai/platform/services/smoke/kod/wdroz.py paperless    # zrzut bazy przed nowym obrazem Paperlessa, pliki z manifestu, restart wskazanych kontenerów, test
 ```
 
 Po zmianie `terminy/Dockerfile` `app-deploy` sam buduje obraz `terminy` (`docker compose build --pull terminy` przed `up -d`; klucz `build` w manifeście, HOM-417), a `app-rollback` buduje go z poprzedniego pliku. Poza manifestem zostają `.env`, `sekrety/`, `stan/` i katalogi danych.

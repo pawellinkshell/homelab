@@ -3,6 +3,9 @@
 # Format: .ai/okf-format.md, „Offers, needs and bindings”. The result is .ai/domains/_spiecie/, written by
 # .ai/platform/engine/okf/kod/module_contracts.py --write.
 bindings:
+  # Every page: a new one is then checked behind the firewall by itself (zapora.py).
+  - need: platform/services/smoke/pages
+    offers: all
   - {need: modules/filebrowser/login, offer: modules/pocket-id/login}
   - {need: modules/filebrowser/scan-inbox, offer: modules/paperless/scan-inbox}
   - {need: modules/filebrowser/convert-inbox, offer: modules/paperless/convert-inbox}
