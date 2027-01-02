@@ -71,6 +71,7 @@ GLYPH = {"PASS": "✅ PASS", "FAIL": "❌ FAIL", "w_toku": "⏳ w toku", "brak":
 STAGE_NAMES = (("wejscie", "Wejście"), ("ci", "CI"), ("run_checks", "run_checks"),
                ("ewaluacja", "Ewaluacja"),
                ("recenzja_claude", "Recenzja Claude"), ("recenzja_b", "Recenzja B"))
+CI_UNKNOWN = "nieznany wynik CI"  # renowacja.py compares the whole title (`MG_CI_UNKNOWN`, HOM-2317)
 ACTION_PL = {"START": "start", "RETRY": "powtórka", "WAIT": "czeka", "RETURN_FOR_FIX": "do poprawki",
              "WAIT_PUSH": "czeka na nowy commit", "ESCALATE": "pytanie do właściciela",
              "ASK_OWNER_MERGE": "scalenie przez właściciela", "WAIT_OWNER": "czeka na właściciela",
@@ -231,7 +232,9 @@ def outcome(facts, decision, row):
         status, conclusion = "completed", "action_required"
         statuses = row.get("statuses") or {}
         limited = any(statuses.get(s.value) == "limit_recenzji" for s in decision.stages)
-        title = "Czeka na właściciela: " + ("limit recenzji" if limited else ACTION_PL[action.value])
+        unknown = Stage.CI in decision.stages and str(statuses.get("ci")).startswith("nieznane")
+        title = "Czeka na właściciela: " + ("limit recenzji" if limited else CI_UNKNOWN if unknown
+                                            else ACTION_PL[action.value])
     elif action in (Action.MERGE, Action.DEPLOY) or (
             action in (Action.WAIT, Action.RETRY) and decision.stages == (Stage.MERGE,)):
         # K5: a merge retry keeps `success` (the gates passed; the merge call failed, HOM-824)
