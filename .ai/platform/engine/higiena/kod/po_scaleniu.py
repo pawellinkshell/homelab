@@ -332,10 +332,10 @@ def covering(f, deploys):
     return None
 
 
-def stack_issue(stack, deploys):
-    """The open audit issue of `stack`, else None: a PR that starts to wait later joins it."""
+def stack_issue(prefix, deploys):
+    """The open audit issue with this key prefix, else None: a PR that starts to wait later joins it."""
     return next((i["identifier"] for i in deploys
-                 if "`agent-key: %s:niewdrozony:%s:" % (KEY, stack) in (i.get("description") or "")), None)
+                 if "`agent-key: " + prefix in (i.get("description") or "")), None)
 
 
 def stack_body(stack, group, label_only=False):
@@ -639,10 +639,12 @@ def stack_jobs(waiting, findings, created):
             groups.setdefault(f["stos"], []).append(f)
     jobs = []
     for stack, group in sorted(groups.items()):
-        # the newest PR in the key: the key of a closed issue must not swallow the next PRs
-        key = "%s:niewdrozony:%s:%d" % (KEY, stack, max(f["pr"] for f in group))
-        ident = stack_issue(stack, deploys)
         label_only = stack in done   # `holding` lets such a stack through only when no other one waits
+        # own key for each kind: closing a label issue must not hide a PR that waits for the deploy
+        prefix = "%s:%s:%s:" % (KEY, "etykieta" if label_only else "niewdrozony", stack)
+        # the newest PR in the key: the key of a closed issue must not swallow the next PRs
+        key = prefix + str(max(f["pr"] for f in group))
+        ident = stack_issue(prefix, deploys)
         title = (LABEL_TITLE if label_only else STACK_TITLE) % stack
         args = ("comment", ident) if ident else ("create", "--title", title, "--project", PROJECT)
         jobs.append((group, args + ("--key", key), stack_body(stack, group, label_only), ident))

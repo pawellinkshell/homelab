@@ -562,14 +562,14 @@ class PerStack(unittest.TestCase):
         # every stack deployed, the label still on: the PR must not vanish
         self.done = {"firefly", "paperless"}
         made = self.cykl(self.waiting(901, self.FIREFLY, self.PAPERLESS))
-        self.assertEqual([m[1] for m in made], ["audyt-po-scaleniu:niewdrozony:firefly:901"])
+        self.assertEqual([m[1] for m in made], ["audyt-po-scaleniu:etykieta:firefly:901"])
 
     def test_all_deployed_names_only_the_stack_with_a_file_copied_by_hand(self):
         # drift shows both as deployed; what keeps the label is the file drift does not compare (#1744)
         by_hand = ".ai/modules/paperless/kod/nowy-plik.py"
         self.done = {"firefly", "paperless"}
         made = self.cykl(self.waiting(901, self.FIREFLY, by_hand))
-        self.assertEqual([m[1] for m in made], ["audyt-po-scaleniu:niewdrozony:paperless:901"])
+        self.assertEqual([m[1] for m in made], ["audyt-po-scaleniu:etykieta:paperless:901"])
         # HOM-2308 A4: only the label is left to check, and the issue names the files
         self.assertIn("sama etykieta", made[0][2])
         self.assertIn("`%s`" % by_hand, made[0][2])
@@ -628,6 +628,15 @@ class PerStack(unittest.TestCase):
         self.assertEqual([m[:2] for m in made], [("comment", "HOM-7")])
         self.assertIn("#902", made[0][2])
         self.assertNotIn("#901", made[0][2])
+
+    def test_waiting_pr_does_not_join_an_open_label_issue(self):
+        # closing the label issue would hide the deploy that waits (HOM-2308)
+        self.done = {"paperless"}
+        key = self.cykl(self.waiting(901, ".ai/modules/paperless/kod/nowy-plik.py"))[0][1]
+        self.deploys = [self.task(ps.LABEL_TITLE % "paperless", "#901\n`agent-key: %s`" % key, "HOM-7")]
+        self.done = set()
+        self.assertEqual([m[:2] for m in self.cykl(self.waiting(902, self.PAPERLESS))],
+                         [("create", "audyt-po-scaleniu:niewdrozony:paperless:902")])
 
     def test_old_keys_per_pr(self):
         # queued before HOM-2272: replaced by the stack finding; filed before it: not filed again
