@@ -1,0 +1,8 @@
+# Jobs of CT 103 (HOM-2169); the timers are made from them. Fields: .ai/okf-format.md
+provides:
+  - name: slady
+    kind: job
+    command: .ai/platform/engine/langfuse/kod/cykl
+    schedule: '*:03/10'
+    persistent: true
+    delay: 120

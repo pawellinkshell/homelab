@@ -4175,7 +4175,7 @@
   }
  ],
  "timer_meta": {
-  "wiedza-budowa.timer": {
+  "ct103-strona-okf.timer": {
    "name": "Wiedza: budowa grafu kart OKF",
    "area": "monitoring",
    "host": "CT 103"
@@ -4300,7 +4300,7 @@
    "area": "aktualizacje",
    "host": "CT 103"
   },
-  "ct103-modules-weekly.timer": {
+  "ct103-przejecia.timer": {
    "name": "Słownik głosowy z przejęć",
    "area": "glos",
    "host": "CT 103"
@@ -4320,12 +4320,12 @@
    "area": "sesje-agentow",
    "host": "CT 103"
   },
-  "ct103-metryki.timer": {
+  "ct103-ledger.timer": {
    "name": "Metryki fabryki: tydzień do P-HOM-16",
    "area": "sesje-agentow",
    "host": "CT 103"
   },
-  "ct103-langfuse.timer": {
+  "ct103-slady.timer": {
    "name": "Langfuse: sesje agentów, Orca i claude -p co 10 min",
    "area": "sesje-agentow",
    "host": "CT 103"

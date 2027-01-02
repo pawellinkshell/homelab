@@ -999,7 +999,7 @@ STACKS = {
                                         "kopia-poza-domem-narzedzia.timer"]),
     "tokens": jednostki("103", ["claude-usage-http.service", "task-cost.timer"]),
     "pr-flow": jednostki("103", ["nadzorca.timer", "pr-powiadomienia.timer"]),
-    "claude": jednostki("103", ["ct103-pojemnosc.timer", "ct103-langfuse.timer"])
+    "claude": jednostki("103", ["ct103-pojemnosc.timer"])
               + [("103 dowiązania ~/.local/bin", dowiazania_local_bin())],
     "merge-guard": [("103 merge-guard.service", usluga_lokalna("merge-guard.service")),
                     ("103 merge-guard-ui.service", usluga_lokalna("merge-guard-ui.service")),

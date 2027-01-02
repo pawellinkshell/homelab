@@ -11,7 +11,7 @@ Strona z kartami wiedzy agentów (OKF, `.ai/okf/` i karty modułów i usług pla
 
 ## Jak to działa
 
-1. **Budowanie w CT 103:** `wiedza-budowa` (komponent `claude`, timer o :07 i :37) pobiera `origin/main`. Wypakowuje `.ai/` i skrypty przez `git archive`, bez katalogu roboczego. Potem buduje stronę skryptem `.ai/modules/wiedza/kod/budowa/zbuduj.py` i kopiuje `index.html` oraz `zdrowie` przez `ssh docker` do `/opt/wiedza/strona`. Działa tylko wtedy, gdy `main` się zmienił.
+1. **Budowanie w CT 103:** zadanie `strona-okf` (oferta w [`module.yaml`](../module.yaml), timer o :07 i :37 z komponentu `claude`) działa z kopii repo na `origin/main`. Wypakowuje `.ai/` przez `git archive`, bez katalogu roboczego. Potem buduje stronę skryptem z powiązania `builder` (`zbuduj.py` części `okf`) i kopiuje `index.html` oraz `zdrowie` przez `ssh docker` do `/opt/wiedza/strona`. Działa tylko wtedy, gdy `main` się zmienił.
 2. **Serwer w CT 101:** ten stos, czyli sam nginx bez roota i tylko do odczytu, z limitem 32 MB. Przyjmuje tylko GET i HEAD. Strona nie ładuje niczego z internetu: dane i skrypt są w `index.html`.
 
 Repozytorium jest prywatne, więc stronę buduje CT 103, który ma już klon repo. CT 101 tylko ją serwuje.
@@ -20,9 +20,9 @@ Repozytorium jest prywatne, więc stronę buduje CT 103, który ma już klon rep
 
 ```bash
 ssh pve-op self-update                 # polityka pve-op z nowym stosem „wiedza”
-ssh pve-op deploy claude               # wiedza-budowa + timer w CT 103
+ssh pve-op deploy claude               # timer zadania strona-okf w CT 103
 ssh pve-op mkdir-app 101 wiedza        # /opt/wiedza (właściciel claude)
-/usr/local/bin/wiedza-budowa --force   # pierwsza strona; tworzy /opt/wiedza/strona
+(cd ~/homelab/.claude/worktrees/main-ro && .ai/modules/wiedza/kod/budowa/strona-okf --force)  # pierwsza strona; tworzy /opt/wiedza/strona
 ssh pve-op deploy bramka               # /zdrowie/wiedza dla smoke i przeglądarki agentów
 ssh pve-op deploy smoke
 python3 .ai/platform/services/smoke/kod/wdroz.py wiedza  # wdrożenie stosu + smoke, przy błędzie wycofanie
@@ -37,14 +37,14 @@ Kolejność ma znaczenie:
 
 ## Kopia zapasowa i aktualizacje
 
-- Kopia: nie jest potrzebna. `strona/` odtwarza się przy następnym budowaniu (`wiedza-budowa --force`).
+- Kopia: nie jest potrzebna. `strona/` odtwarza się przy następnym budowaniu (`strona-okf --force` z katalogu głównego kopii `main-ro`).
 - Obraz nginx: Renovate łączy poprawki sam, a `homelab-renowacja` wdraża je i sprawdza smoke. WUD pokazuje nowe wersje.
 - System CT 101 i CT 103: `unattended-upgrades`, jak wszędzie.
 
 ## Testy
 
 ```bash
-python3 .ai/modules/wiedza/kod/budowa/test_zbuduj.py
+python3 .ai/modules/wiedza/kod/budowa/test_strona_okf.py
 ```
 
 

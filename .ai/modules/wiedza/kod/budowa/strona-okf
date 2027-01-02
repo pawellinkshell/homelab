@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# strona-okf (HOM-453): build the „Wiedza” OKF page from origin/main and copy it to CT 101. The job of
+# the same name runs it from the root of a checkout of origin/main (module.yaml).
+#   strona-okf            build only when the checkout moved since the last copy
+#   strona-okf --force    build and copy anyway
+# Files come from the git object (git archive), never from the working tree. The builder is a need bound in
+# the wiring. The page goes to /opt/wiedza/strona in CT 101 over `ssh docker` (claude owns /opt/wiedza),
+# served by the stack of this module.
+set -euo pipefail
+
+STATE=${WIEDZA_STAN:-$HOME/.local/state/homelab}/strona-okf.sha
+TARGET=${WIEDZA_CEL:-docker}
+DEST=${WIEDZA_KATALOG:-/opt/wiedza/strona}
+force=0
+[ "${1:-}" = "--force" ] && force=1
+
+sha=$(git rev-parse HEAD)
+if [ "$force" = 0 ] && [ "$(cat "$STATE" 2>/dev/null || true)" = "$sha" ]; then
+    exit 0
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/src" "$work/out"
+git archive "$sha" .ai | tar -x -C "$work/src"
+builder=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["builder"]["path"])' \
+    "$work/src/.ai/domains/_spiecie/wiedza/potrzeby.json")
+python3 -I "$work/src/$builder" --root "$work/src" --out "$work/out" --sha "$sha"
+
+# New files go to a side folder first, then replace the old ones by rename (no half-written page).
+(cd "$work/out" && tar -cf - -- *) | ssh -o BatchMode=yes "$TARGET" \
+    "set -e; mkdir -p $DEST/.nowa; tar -x -C $DEST/.nowa --no-same-owner; chmod 644 $DEST/.nowa/*; \
+     mv -f $DEST/.nowa/* $DEST/; rmdir $DEST/.nowa"
+mkdir -p "${STATE%/*}"
+echo "$sha" > "$STATE"
+echo "strona-okf: ${sha:0:7} -> $TARGET:$DEST"

@@ -280,7 +280,7 @@ Metryki fabryki ([HOM-406](https://linear.app/pawel-linkshell-homelab/issue/HOM-
 - **Zadania z prośbą do właściciela:** odsetek zadań z sesją (`RUN_STARTED`) w okresie, przy których była prośba, z podziałem na powód: merge klasy C (także usunięcia i przeniesienia plików), merge plików runtime (compose, Dockerfile, `.env`), czerwone CI (`AUTOFIX_GAVE_UP`), prośba nadzorcy (`OWNER_ASKED`), prośba w Linear (`factory.owner_ask.answered`). Odmowa scalenia z powodu niezakończonego CI albo braku recenzji to nie prośba.
 - **Koszt na zmergowany PR:** koszt recenzji z dziennika, a gdy zadanie jest w `tasks.json` z `task-cost`, także koszt całego zadania (szacunek po cenach API).
 
-Zmergowane PR to te ze zdarzeniem `PR_MERGED`: scalone przez `automerge` oraz scalone przez właściciela w GitHubie (klasa C), które `pr-powiadomienia` dopisuje do dziennika ([HOM-494](https://linear.app/pawel-linkshell-homelab/issue/HOM-494)). Timer `ct103-metryki` (poniedziałek 07:10) publikuje ostatni pełny tydzień z trendem do poprzedniego jako aktualizację projektu P-HOM-16 w Linearze, raz na tydzień (klucz `factory.metrics.published:tydzien=…`).
+Zmergowane PR to te ze zdarzeniem `PR_MERGED`: scalone przez `automerge` oraz scalone przez właściciela w GitHubie (klasa C), które `pr-powiadomienia` dopisuje do dziennika ([HOM-494](https://linear.app/pawel-linkshell-homelab/issue/HOM-494)). Timer `ct103-ledger` (poniedziałek 07:10) publikuje ostatni pełny tydzień z trendem do poprzedniego jako aktualizację projektu P-HOM-16 w Linearze, raz na tydzień (klucz `factory.metrics.published:tydzien=…`).
 
 ```bash
 ~/homelab/.ai/platform/engine/ledger/kod/zdarzenie metryki                     # cały dziennik

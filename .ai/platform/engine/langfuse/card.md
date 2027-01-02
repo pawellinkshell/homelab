@@ -4,7 +4,7 @@ description: Engine part langfuse - the scripts that send agent work to Langfuse
 domain: agent-factory
 code_refs: [.ai/platform/engine/langfuse/kod/**]
 docs: [.ai/platform/engine/langfuse/kod/README.md, .ai/modules/langfuse/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-25T01:30:03Z}
+generated: {by: claude-code/homelab, at: 2027-01-01T01:25:25Z}
 stale_after: "2027-03-20"
 ---
 # Engine part: langfuse (agent traces)
@@ -12,7 +12,7 @@ stale_after: "2027-03-20"
 Part of [engine](../card.md). Traces, tags, scores, keys and gotchas: [langfuse](../../../okf/langfuse.md). The app itself: [module langfuse](okf:modules/langfuse), host [CT 110](okf:infra/compute/langfuse). Sources in brackets.
 
 ## Facts
-- CT 103, timer `ct103-langfuse` every 10 min, from main-ro: `langfuse-import`, then `langfuse-zrodla wszystko`, then `langfuse-oceny`; the job exits with the worst code. [`.ai/infra/compute/claude/kod/ct103-zadanie`]
+- CT 103, timer `ct103-slady` every 10 min, from main-ro: `langfuse-import`, then `langfuse-zrodla wszystko`, then `langfuse-oceny`; `kod/cykl` runs all three, sets `LANGFUSE_SSH_HOST=docker-op` and exits with the worst code. [`module.yaml`; `kod/cykl`]
 - By hand in CT 103: `langfuse-dashboard` (definition `langfuse-dashboard.json`), `langfuse-cache-raport`. [docstrings]
 - `langfuse-czytnik` is the forced command of CT 103's key in CT 104. CT 104 runs an installed root-owned copy, `/usr/local/lib/langfuse-czytnik/langfuse-czytnik`, so a change here needs a reinstall by the owner, a move does not. [card langfuse]
 - `langfuse-laptop` runs on the owner's laptop and in its WSL from the clone `~/.local/share/homelab/langfuse-ro`. The schedule holds the full path of the script. [`windows_task`, `systemd_units`]
@@ -27,4 +27,4 @@ Part of [engine](../card.md). Traces, tags, scores, keys and gotchas: [langfuse]
 
 ## Check
 - `python3 -m unittest discover -s .ai/platform/engine/langfuse/kod`.
-- CT 103: `journalctl -u ct103-zadanie@langfuse -n 30`; `.ai/platform/engine/langfuse/kod/langfuse-oceny --proba`.
+- CT 103: `journalctl -u ct103-zadanie@slady -n 30`; `.ai/platform/engine/langfuse/kod/langfuse-oceny --proba`.

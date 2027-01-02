@@ -1,0 +1,3 @@
+# Offers for units that run from the repo (HOM-2169). Fields: .ai/okf-format.md
+provides:
+  - {name: page-builder, kind: code, path: kod/zbuduj.py}

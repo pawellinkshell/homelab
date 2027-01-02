@@ -4,7 +4,7 @@ description: Engine part higiena - repo hygiene scan and the post-merge audit, r
 domain: agent-factory
 code_refs: [.ai/platform/engine/higiena/kod/**]
 docs: [.ai/platform/standards/clean-workflow/README.md]
-generated: {by: claude-code/homelab, at: 2027-01-02T07:05:18Z}
+generated: {by: claude-code/homelab, at: 2027-01-02T09:21:44Z}
 stale_after: "2027-03-17"
 ---
 # Engine part: higiena (repo hygiene)
@@ -18,7 +18,7 @@ Part of [engine](../card.md). Detail stays in card [hygiene-review](../../../okf
 - Both scripts work only in CT 103 (`tylko-ct103` in `.ai/platform/engine/claude-code/kod/zdalne.json`). [`kod/higiena`; `kod/po_scaleniu.py`]
 
 ## Do
-- A path change of `kod/` updates `ct103-zadanie`, `zdalne.json` and the matrix in the same PR; the installed `ct103-zadanie` changes only after `ssh pve-op deploy claude`.
+- A path change of `kod/` updates `kod/cykl` (the steps of the job), `zdalne.json` and the matrix in the same PR; it is live after the merge, because the job runs from main-ro.
 
 ## Don't
 - Never make the scan write to the repo.

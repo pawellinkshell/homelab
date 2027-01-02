@@ -1,0 +1,6 @@
+# Jobs of CT 103 (HOM-2169); the timers are made from them. Fields: .ai/okf-format.md
+provides:
+  - name: pojemnosc
+    kind: job
+    command: .ai/platform/engine/tokens/kod/pojemnosc zasoby --zapisz || echo 'pojemnosc zasoby failed' >&2; .ai/platform/engine/tokens/kod/pojemnosc zapisz
+    schedule: '*:1/5'
