@@ -19,7 +19,8 @@ checklist comment).
   the id kept in the report file, changed with `PATCH`, never duplicated.
 - Idempotent: the last written signature per PR (SHA and content) lives in `report.json` next to
   the decision log, so a restart repeats nothing; `by_sha` keeps the state last written per SHA by
-  any PR, and a PR writes again when another PR changed that state (HOM-865). Nothing time-dependent is rendered, otherwise
+  any PR, and a PR writes again when another PR changed that state (HOM-865) or its write failed
+  or never ended (`UNSURE`, HOM-881). Nothing time-dependent is rendered, otherwise
   every tick would differ. A target whose write fails is tried again on every tick MAX_FAILS
   times, then with a growing gap (BACKOFF_BASE doubled, at most BACKOFF_MAX) and never given up
   (HOM-846): a required `merge-guard` check must not stay on an old state after a long GitHub
@@ -78,6 +79,9 @@ ACTION_PL = {"START": "start", "RETRY": "powtórka", "WAIT": "czeka", "RETURN_FO
              "SYNC": "aktualizacja gałęzi z main", "NO_DECISION": "brak decyzji"}
 STATUS_STATE = {"in_progress": "pending", "success": "success", "failure": "failure",
                 "action_required": "pending"}
+
+
+UNSURE = "unsure"  # `by_sha` after a failed or unfinished write: equal to no state (HOM-881)
 
 
 def sha_state(out):
@@ -454,6 +458,10 @@ class Reporter:
         on_sha = self._by_sha().get(facts.sha)
         if (mine.get("sig") == sig and on_sha in (None, state)) or self._waiting(mine, sig):
             return 0
+        # HOM-881: until this write is known to have worked, nobody knows the state on GitHub, so
+        # the next PR read on the SHA writes again; saved first: the process may die in the write
+        self._by_sha()[facts.sha] = UNSURE
+        self._save()
         try:
             made = self._write_check(facts, out, mine)
         except WriteError as e:
