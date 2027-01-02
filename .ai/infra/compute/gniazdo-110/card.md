@@ -6,7 +6,7 @@ description: Platform stack `gniazdo-110` in CT 110 - owner of the Docker socket
 domain: platform
 code_refs: [.ai/infra/compute/gniazdo-110/kod/docker-compose.yml, .ai/infra/compute/gniazdo-110/kod/manifest.json, .ai/infra/compute/gniazdo-110/module.yaml]
 docs: [.ai/infra/compute/gniazdo-110/kod/README.md]
-generated: {by: claude-code/homelab, at: 2027-01-02T08:00:00Z}
+generated: {by: claude-code/homelab, at: 2027-01-02T07:30:11Z}
 stale_after: "2027-03-30"
 ---
 # Compute `gniazdo-110`: Docker socket of CT 110
