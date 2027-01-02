@@ -480,11 +480,64 @@ class OwnerInboxTest(unittest.TestCase):
         self.assertEqual(started, [])                    # no asks: nothing to start
         self.issues = [issue("HOM-1", [comment("c", GOOD)])]
         self.m.agents = lambda: [{"name": "Właściciel · do zrobienia", "state": "idle"}]
+        self.m.save_state({"watched": self.m.time.time()})
         self.run_cli("ensure")
         self.assertEqual(started, [])                    # inbox alive
         self.m.agents = lambda: [{"name": "Właściciel · do zrobienia", "state": "done"}]
         self.run_cli("ensure")
         self.assertEqual(started, [False])
+
+    def outage(self, asks, **state):
+        """A dead inbox session and `asks` open issues; returns (started, notices, run mock)."""
+        self.issues = [issue("HOM-%d" % n, [comment("c%d" % n, GOOD.replace("scal PR #5", "sprawdź kopię")
+                                                    .replace("Merge pull request", "OK"))]) for n in range(1, asks + 1)]
+        self.m.agents = lambda: [{"name": self.m.TITLE, "state": "blocked", "id": "7e6fe350", "sessionId": "7e6fe350-1"}]
+        self.m.save_state(state)
+        notices = []
+        self.m._load_pr_pow = lambda: mock.Mock(webhook_url=lambda: ("u", None),
+                                                send=lambda url, p: notices.append(p))
+        run = mock.patch.object(self.m.subprocess, "run").start()
+        self.addCleanup(mock.patch.stopall)
+        run.return_value = mock.Mock(returncode=0, stdout="", stderr="")
+        return notices, run
+
+    def test_ensure_replaces_a_session_that_does_not_watch(self):  # HOM-2268 A1
+        now = self.m.time.time()
+        _, run = self.outage(1, watched=now - 2 * 86400)
+        self.assertEqual(self.run_cli("ensure")[0], 0)
+        self.assertEqual([c[0][0][1] for c in run.call_args_list], ["--bg"])   # started; the old one is not stopped
+        self.run_cli("ensure")
+        self.assertEqual(run.call_count, 1)              # the new session gets time to come up
+
+    def test_ensure_leaves_a_watching_blocked_session(self):  # HOM-2268 A1: `blocked` is its normal state
+        notices, run = self.outage(1, watched=self.m.time.time() - 600)
+        self.run_cli("ensure")
+        self.assertEqual((notices, run.call_count), ([], 0))
+
+    def test_ensure_notifies_but_does_not_pile_up_sessions(self):  # HOM-2268 A1
+        notices, run = self.outage(1, started=self.m.time.time() - 2 * 3600)
+        self.run_cli("ensure")
+        self.run_cli("ensure")
+        self.assertEqual((len(notices), run.call_count), (1, 0))
+
+    def test_ensure_after_an_outage_sends_one_summary(self):  # HOM-2268 A3
+        notices, _ = self.outage(43, seen={"HOM-1": "c1@2026-11-13T10:00:00Z"}, watched=0)
+        self.run_cli("ensure")
+        self.assertEqual(len(notices), 1)
+        self.assertIn("42", notices[0]["title"])
+        self.assertEqual(self.run_cli("sweep")[1], "")   # the new session has nothing left to push
+
+    def test_ensure_keeps_new_asks_when_the_notice_fails(self):  # HOM-2268 A3
+        _, run = self.outage(2, watched=0)
+        self.m._load_pr_pow = lambda: mock.Mock(webhook_url=lambda: ("u", None), send=lambda url, p: "webhook: URLError")
+        self.assertEqual(self.run_cli("ensure")[0], 3)
+        self.assertEqual(run.call_count, 0)
+        self.assertEqual(len(self.run_cli("sweep")[1].splitlines()), 2)
+
+    def test_watch_leaves_a_heartbeat_even_when_linear_is_down(self):  # HOM-2268 A1
+        self.m.sweep = mock.Mock(side_effect=self.m.Fail(3, "down"))
+        self.run_cli("watch", "--once")
+        self.assertAlmostEqual(self.m.load_state()["watched"], self.m.time.time(), delta=60)
 
     def test_ensure_ignores_wake_only(self):
         started = []
