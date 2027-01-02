@@ -39,14 +39,15 @@ Usage:
                                     owner finished: remove the label, comment in Linear,
                                     print how to wake the waiting agent
     owner-inbox woke HOM-xx         the waiting agent was woken; drop it from the wake list
-    owner-inbox ensure              start the inbox session when asks exist and none is alive
+    owner-inbox ensure              start the inbox session when asks exist and none watches them;
+                                    until one does, send the new asks as one notice (HOM-2268)
     owner-inbox start [--replace]   start the inbox session (--replace: called from the inbox
                                     session itself, which then stops itself)
     owner-inbox check FILE|-        shape check of a draft comment before posting it; a merge ask
                                     also needs the PR URL and, for a model-prompt PR, a passed
                                     eval of the open PR's head (HOM-788, ewaluacja_pr.py)
 
-State: ~/.local/state/owner-inbox/state.json (last sweep, renders, wake list).
+State: ~/.local/state/owner-inbox/state.json (last sweep, last `watch` loop, session start, renders, wake list).
 Exit codes: 0 ok, 1 lint found problems, 2 usage, 3 Linear/GitHub API, network or notice, 4 no Linear key,
 5 claude --bg failed.
 """
@@ -87,6 +88,8 @@ TITLE = "Właściciel · do zrobienia"
 MARK = "**Dla właściciela**"
 MODEL = "sonnet"                    # model-routing: routine list work, no code
 RESTART_AFTER = 12                  # full renders before the inbox session replaces itself
+WATCH_STALE = 3600                  # s without a `watch` loop: nobody watches (the Monitor is re-armed every 30 min)
+START_EVERY = 86400                 # s between sessions `ensure` starts beside one that does not watch
 URGENT = 1                          # Linear priority
 PULLS_URL = "https://github.com/%s/pulls?q=is%%3Apr+is%%3Aopen+label%%3Aklasa%%3AC" % PR_REPO
 ISSUE_RE = re.compile(r"^HOM-\d{1,5}$")
@@ -402,7 +405,7 @@ PROMPT = f"""You are the owner's inbox session „{TITLE}” (HOM-220). Owner-fa
 every reply short. Your only job is the owner's to-do list; never start other work.
 
 Tools: `.ai/platform/engine/pr-flow/kod/owner-inbox` (run from /home/claude/homelab). Steps:
-1. Run `.ai/platform/engine/pr-flow/kod/owner-inbox sweep` once (sets the baseline), then `.ai/platform/engine/pr-flow/kod/owner-inbox list` \
+1. Run `.ai/platform/engine/pr-flow/kod/owner-inbox sweep` once and handle its lines (step 3), then `.ai/platform/engine/pr-flow/kod/owner-inbox list` \
 and show its output to the owner as is (lines after `<!-- agent -->` are for you: do not show them). \
 Every `AGENT: still to wake HOM-xx: NEXT …` line: retry that wake (step 4). \
 If the list is empty: first retry the wakes; a wake still refused → `.ai/platform/engine/pr-flow/kod/linear comment HOM-xx -` \
@@ -448,11 +451,11 @@ def start(replace=False):
         raise Fail(5, f"claude --bg failed (rc {r.returncode}): {(r.stdout + r.stderr)[-300:]}")
     st = load_state()
     st["renders"] = 0
-    st.pop("seen", None)                 # the new session sets its own baseline
+    st["started"] = time.time()          # `seen` stays: the new session reports only what changed since
     save_state(st)
     print(f"owner-inbox: started {TITLE}")
     if replace and me:
-        mine = [a for a in lst if str(a.get("sessionId", "")).startswith(me)]
+        mine = [a for a in inbox_sessions(lst) if str(a.get("sessionId", "")).startswith(me)]
         if mine:
             subprocess.run([CLAUDE, "stop", mine[0].get("id")], capture_output=True, text=True)
     return 0
@@ -630,6 +633,9 @@ def cmd_digest(a):
 def cmd_watch(a):
     fails = 0
     while True:
+        st = load_state()
+        st["watched"] = time.time()            # before the sweep: Linear down is not a dead inbox
+        save_state(st)
         try:
             for line in sweep():
                 print(line, flush=True)
@@ -695,12 +701,36 @@ def cmd_ensure(a):
     lst = agents()
     if lst is None:
         raise Fail(5, "claude agents failed")
-    if inbox_sessions(lst):
+    # A listed session may have stopped watching (`/clear`), and `blocked` is its normal state: go by `watched`.
+    st, listed, now = load_state(), bool(inbox_sessions(lst)), time.time()
+    started = st.get("started", 0)
+    if listed and now - max(st.get("watched", 0), started) < WATCH_STALE:
         return 0
     # Only asks start a session; a wake entry alone does not (no start/stop loop every 10 min).
-    if not fetch():
+    items = fetch()
+    if not items:
         return 0
-    return start()
+    notify_new(items)
+    if listed and now - started < START_EVERY:
+        return 0
+    return start(replace=listed)
+
+
+def notify_new(items):
+    """Nobody watches: one notice for all asks new since the last sweep."""
+    before = load_state()
+    new = [x.split(" ", 1)[1] for x in sweep() if x.startswith("NEW ")]
+    if not new:
+        return
+    more = ["… i %d więcej" % (len(new) - 10)] if len(new) > 10 else []
+    url = next((it["url"] for it in items if it["id"] == new[0].split()[0]), items[0]["url"])
+    channel = _load_pr_pow()
+    hook, err = channel.webhook_url()
+    err = err or channel.send(hook, {"title": "Nowe prośby do Ciebie: %d" % len(new),
+                                     "message": "\n".join(new[:10] + more), "url": url})
+    if err:
+        save_state(before)                   # not seen yet: the next run sends them
+        raise Fail(3, "notice not sent: %s" % err)
 
 
 def cmd_start(a):

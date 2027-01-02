@@ -475,6 +475,7 @@ class OwnerInboxTest(unittest.TestCase):
     def test_ensure_starts_only_when_needed(self):
         started = []
         self.m.start = lambda replace=False: started.append(replace) or 0
+        self.m._load_pr_pow = lambda: mock.Mock(webhook_url=lambda: ("u", None), send=lambda url, p: None)
         self.m.agents = lambda: []
         self.run_cli("ensure")
         self.assertEqual(started, [])                    # no asks: nothing to start
