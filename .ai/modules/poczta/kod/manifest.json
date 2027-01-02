@@ -1,5 +1,5 @@
 {
-  "description": "Mail archive stack in CT 101 (pve-op app-deploy, HOM-130). Not here: .env, sekrety/, stan/, webmail/ (password hash, Roundcube files and DB, Tailscale state), webmail-haslo (asks for a password, copied by hand like paperless pdf-haslo). A Dockerfile change makes app-deploy build the image (HOM-1349); up -d then recreates poczta and odsiew, which share it.",
+  "description": "Mail archive stack in CT 101 (pve-op app-deploy, HOM-130). Not here: .env, sekrety/, stan/, webmail/ (password hash, Roundcube files and DB, Tailscale state), webmail-haslo (asks for a password, copied by hand). A Dockerfile change makes app-deploy build the image (HOM-1349); up -d then recreates poczta and odsiew, which share it.",
   "ct": "101",
   "files": [
     {"src": "docker-compose.yml", "mode": "0644"},

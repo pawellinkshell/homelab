@@ -24,6 +24,11 @@ Operations:
                                 (dovecot: the mailbox list of the first user), else its own
                                 /opt/<stos>/<stos>_probe.py run in its webserver container;
                                 the probe code is never in the call
+  zrzut <stos>                  database dump right before a deploy (pre_deploy_dump.py, HOM-2156), only for
+                                a stack of the module list, which also names its databases; the services
+                                are stopped for the copy and started again also when it fails; the last
+                                line is JSON: ids, the databases of the list, counts
+  potwierdz <stos> <commit>     after a green smoke test: what runs now is the last good state
   df                            use% and free space of /
   obrazy                        JSON {"used": [image ids of all containers], "images": [Id, RepoTags,
                                 RepoDigests, Created]} for the weekly cleanup
@@ -43,6 +48,8 @@ TIMEOUT = 600
 # The one log that belongs to no module (nightly backup events); module logs come from MODULES.
 READ = ("/mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl",)
 MODULES = "/usr/local/lib/ct101-op/moduly.json"  # root-owned, from module_contracts.py --write
+DUMP = "/usr/local/lib/ct101-op/pre_deploy_dump.py"  # root-owned copy of the file wdroz.py pipes elsewhere
+COMMIT = re.compile(r"[0-9a-f]{7,40}")
 NAME = re.compile(r"[a-z0-9][a-z0-9_.-]{0,62}")
 IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}")
 IMAGE_TAG = re.compile(r"[a-z0-9][a-z0-9._/-]{0,199}(:[0-9]{1,5})?[a-z0-9._/-]*:[A-Za-z0-9_][A-Za-z0-9._-]{0,127}")
@@ -80,13 +87,15 @@ def modules():
     try:
         with open(MODULES, encoding="utf-8") as f:
             data = json.load(f)
-        files, probes = data["files"], data["probes"]
+        files, probes, dumps = data["files"], data["probes"], data["dumps"]
         ok = all(isinstance(p, str) and MODULE_PATH.fullmatch(p) for p in files) and all(
             NAME.fullmatch(s) and isinstance(p, dict) and MODULE_PATH.fullmatch(p["users"]) and NAME.fullmatch(p["container"])
-            for s, p in probes.items())
+            for s, p in probes.items()) and all(
+            NAME.fullmatch(s) and isinstance(d, list) and d and all(NAME.fullmatch(e["service"]) for e in d)
+            for s, d in dumps.items())
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         ok = False
-    return (files, probes) if ok else ([], {})
+    return (files, probes, dumps) if ok else ([], {}, {})
 
 
 def op_czytaj(args):
@@ -170,6 +179,27 @@ def op_sonda(args):
     return run(["docker", "exec", "-i", f"{stack}-webserver-1", "python3", "-"], stdin=code)
 
 
+def pre_deploy_dump(stack, what, value=None):
+    dumps = modules()[2]
+    if stack not in dumps:
+        raise Deny(f"{what}: not a stack with a pre-deploy dump: {stack[:40]!r}")
+    # no timeout: killing the script would leave the services stopped; its own steps have limits
+    return subprocess.run([sys.executable, "-I", DUMP, what, stack, value or json.dumps(dumps[stack])],
+                          stdin=subprocess.DEVNULL).returncode
+
+
+def op_zrzut(args):
+    if len(args) != 1:
+        raise Deny("zrzut <stos>")
+    return pre_deploy_dump(args[0], "dump")
+
+
+def op_potwierdz(args):
+    if len(args) != 2 or not COMMIT.fullmatch(args[1]):
+        raise Deny("potwierdz <stos> <commit>")
+    return pre_deploy_dump(args[0], "confirm", args[1])
+
+
 def op_df(args):
     if args:
         raise Deny("df takes no arguments")
@@ -212,7 +242,7 @@ def op_help(args):
 
 
 OPS = {"help": op_help, "czytaj": op_czytaj, "ps": op_ps, "inspect": op_inspect, "logs": op_logs,
-       "sonda": op_sonda, "df": op_df, "obrazy": op_obrazy, "usun-obraz": op_usun_obraz,
+       "sonda": op_sonda, "zrzut": op_zrzut, "potwierdz": op_potwierdz, "df": op_df, "obrazy": op_obrazy, "usun-obraz": op_usun_obraz,
        "cache-prune": op_cache_prune}
 
 

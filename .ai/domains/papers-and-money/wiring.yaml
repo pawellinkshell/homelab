@@ -42,12 +42,12 @@ events:
     consumer_services: [homepage]
   - name: finance.transaction.matched
     context: finance
-    carrier: file /opt/firefly/stan/dokumenty.json (mounted read-only into Paperless terminy and poczta odsiew), transaction external_url, Paperless field Firefly + tag firefly
+    carrier: file /opt/firefly/stan/dokumenty.json (mounted read-only into Paperless terminy), transaction external_url, Paperless field Firefly + tag firefly; for poczta the report section /opt/firefly/stan/raport/dokumenty.json (binding below)
     producer: firefly
     consumers: [paperless, poczta]
   - name: finance.receipts.reconciled
     context: finance
-    carrier: file /opt/firefly/stan/paragony/reconciliation.json (paragony, daily after 06:00; differences between receipts, Spliit and Firefly), read-only mount in poczta odsiew (/finanse-stan), which puts its line without amounts into the daily phone report
+    carrier: file /opt/firefly/stan/paragony/reconciliation.json (paragony, daily after 06:00; differences between receipts, Spliit and Firefly); its line without amounts goes to the report section /opt/firefly/stan/paragony/raport/uzgodnienie.json (binding below), which poczta odsiew puts into the daily phone report
     producer: firefly
     consumers: [poczta]
   - name: bank.transactions.provided
@@ -71,7 +71,7 @@ events:
     producer: paperless
   - name: paperless.deadline.updated
     context: documents
-    carrier: file /opt/paperless/stan/terminy.json (terminy), read-only mount in poczta odsiew (/terminy-stan, daily phone report); counts only in /opt/pub/paperless/summary.json, read by metryki-stan for hoststats in CT 109 (tile „Stan modułów”, /api/terminy/ha for Home Assistant)
+    carrier: file /opt/paperless/stan/terminy.json (terminy) and its report section /opt/paperless/stan/raport/terminy.json (binding below), which poczta odsiew puts into the daily phone report; counts only in /opt/pub/paperless/summary.json, read by metryki-stan for hoststats in CT 109 (tile „Stan modułów”, /api/terminy/ha for Home Assistant)
     producer: paperless
     consumers: [poczta]
     consumer_services: [homepage]
@@ -82,7 +82,7 @@ events:
     consumer_services: [nightly-backup]
   - name: mail.attachment.saved
     context: mail
-    carrier: folder /mnt/crucial/dokumenty/consume/poczta/{paragon,rachunki,zalaczniki} (poczta odsiew rw mount /dokumenty, .part then rename; Paperless tags poczta + subfolder)
+    carrier: folder /mnt/crucial/dokumenty/consume/poczta/{paragon,rachunki,zalaczniki} (binding below, .part then rename; Paperless tags poczta + subfolder)
     producer: poczta
     consumers: [paperless]
   - name: mail.message.fetched
@@ -109,6 +109,10 @@ events:
     carrier: folder /mnt/crucial/dokumenty/consume (also through konwerter from do-konwersji), web upload, iPhone scan
     producer_external: owner
     consumers: [paperless]
+# Which offer (provides) meets which need of a module (HOM-2145); the order of `offers` is the order in the daily report.
+bindings:
+  - {need: poczta/wrzutnia-dokumentow, offer: paperless/wrzutnia-poczty}
+  - {need: poczta/sekcje-raportu, offers: [paperless/raport-terminy, firefly/dokumenty, firefly/uzgodnienie]}
 cycles:
   - name: documents-finance
     events: [paperless.receipt.read, finance.transaction.matched]
@@ -118,13 +122,13 @@ cycles:
   - name: mail-finance
     events: [mail.document.queued, finance.transaction.matched, finance.receipts.reconciled]
     modules: [poczta, firefly]
-    how: poczta queues mail documents for matching; firefly writes the match state, which poczta odsiew reads back read-only only to count and list waiting documents in its report, together with the line of the nightly receipts reconciliation. poczta never changes the ledger.
-    status: to resolve, a read-only report loop (poczta mounts /opt/firefly/stan ro)
+    how: poczta queues mail documents for matching; firefly writes ready report sections (waiting documents, the line of the nightly receipts reconciliation), which poczta odsiew shows in its report without knowing what they are about. poczta never changes the ledger.
+    status: in code only the queue direction is left to resolve (firefly mounts /opt/poczta/stan/dokumenty); the report goes through bindings
   - name: mail-documents
     events: [mail.attachment.saved, paperless.deadline.updated]
     modules: [poczta, paperless]
-    how: poczta saves mail PDFs into consume/poczta; paperless writes the deadline state, which poczta odsiew reads back read-only only for the deadline section of its daily report. poczta never changes the archive.
-    status: to resolve, a read-only report loop (poczta mounts /opt/paperless/stan ro)
+    how: poczta saves mail PDFs into the folder paperless offers; paperless writes a ready report section with the deadlines, which poczta odsiew shows in its daily report. poczta never changes the archive.
+    status: resolved in code, both directions go through bindings; only the event loop remains
 invariants:
   - id: partner-share-in-spliit
     aggregate: Transakcja

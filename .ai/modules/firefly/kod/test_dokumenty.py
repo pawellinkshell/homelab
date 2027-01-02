@@ -465,6 +465,26 @@ class Api(unittest.TestCase):
                 d.safe_run()
             with open(st) as f:
                 self.assertTrue(json.load(f)["blad"].startswith("FileNotFoundError"))
+            with open(os.path.join(tmp, "raport", "dokumenty.json")) as f:   # never ran well: an old section
+                self.assertEqual(json.load(f)["ts"], 0)
+
+    def test_report_section(self):   # HOM-2144: the offer `dokumenty`, read by the daily report
+        state = {"ts": 5, "liczby": {"polaczono": 5, "do-decyzji": 7}, "do_decyzji": [
+            {"data": "2026-01-22", "zrodlo": "enea", "kwota": "7.25 zł", "powod": "brak transakcji", "plik": "p.eml",
+             "dokument": "http://h/documents/7/details", "kandydaci": []},
+            {"data": "2026-05-04", "zrodlo": "bolt", "kwota": "12.99 zł", "powod": "kilka transakcji", "plik": "q.eml",
+             "dokument": None, "kandydaci": ["http://h/transactions/show/1", "http://h/transactions/show/2"]}]}
+        s = d.report_section(state)
+        self.assertEqual((s["schema"], s["ts"], s["max_age"], s["count"], s["title"], s["footer"]), (
+            1, 5, 26 * 3600, 7, "🧾 Dokumenty z poczty do decyzji w Firefly",
+            "🧾 Dokumenty z poczty do decyzji w Firefly: 7 (lista w pełnym raporcie)"))
+        self.assertEqual(s["items"], [
+            {"text": "2026-01-22 enea 7.25 zł: brak transakcji",
+             "links": [{"name": "dokument", "url": "http://h/documents/7/details"}]},
+            {"text": "2026-05-04 bolt 12.99 zł: kilka transakcji",
+             "links": [{"name": "transakcja 1", "url": "http://h/transactions/show/1"},
+                       {"name": "transakcja 2", "url": "http://h/transactions/show/2"}]}])
+        self.assertEqual((d.report_section({"ts": 5})["footer"], d.report_section({"ts": 5})["items"]), ("", []))
 
 
 class Sync(unittest.TestCase):

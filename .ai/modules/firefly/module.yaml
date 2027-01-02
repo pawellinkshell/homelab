@@ -36,3 +36,5 @@ tile: {title: Finanse, view: key-value, from: summary}
 provides:
   - {name: firefly, kind: url, port: 8100, health: /login}
   - {name: firefly-api, kind: url, port: 8100, health: /api/v1/about}
+  - {name: dokumenty, kind: report, path: /opt/firefly/stan/raport/dokumenty.json}
+  - {name: uzgodnienie, kind: report, path: /opt/firefly/stan/paragony/raport/uzgodnienie.json}

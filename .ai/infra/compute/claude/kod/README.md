@@ -41,7 +41,7 @@ journalctl -u 'ct103-zadanie-alarm@*' -n 20
 systemctl show ct103-zadanie@langfuse -p OnFailure
 ```
 
-Nowe zadanie: dopisać je do `ct103-zadanie`, dodać `ct103-<zadanie>.timer` i wpis w `manifest.json`. Dawne polecenia `install-cron` usunięto (HOM-467). Harmonogram `vzdump` sprawdza `python3 .ai/platform/services/audit/kod/vzdump.py` (HOM-468).
+Nowe zadanie: dopisać je do `ct103-zadanie`, dodać `ct103-<zadanie>.timer` i wpis w `manifest.json`. Timer, którego harmonogram ma się zmienić, potrzebuje tam też `restart`: bez niego włączony timer trzyma poprzedni termin. `pve-op` restartuje tylko timery, których plik się zmienił, więc sam wpis niczego nie uruchamia (HOM-2330). Dawne polecenia `install-cron` usunięto (HOM-467). Harmonogram `vzdump` sprawdza `python3 .ai/platform/services/audit/kod/vzdump.py` (HOM-468).
 
 `handoff-par` (nadpisanie właściciela: do 4 sesji naraz, limit dzienny 100) jest w `.ai/platform/engine/handoff/kod/handoff-par` (HOM-467). `~/.local/bin/handoff-par` to dowiązanie do pliku w worktree `main-ro`, które zakłada się raz:
 

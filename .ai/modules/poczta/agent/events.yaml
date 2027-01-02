@@ -3,7 +3,7 @@
 # (.ai/domains/papers-and-money/wiring.yaml). Copied from the old service folder's events.yaml (removed in HOM-1457)
 # without the other side. Readers inside this module (odsiew and dovecot read
 # the Maildir, webmail reads the report) are not wiring; they are named in the carrier.
-# Carriers checked against .ai/modules/poczta/kod/docker-compose.yml. `status: proposed` = no code writes
+# Carriers checked against .ai/modules/poczta/kod/docker-compose.yml and .ai/domains/_spiecie/poczta/ (needs). `status: proposed` = no code writes
 # a carrier yet.
 service: poczta
 emits:
@@ -12,7 +12,7 @@ emits:
   - name: mail.message.labelled
     carrier: table maile (column etykieta) in /opt/poczta/stan/odsiew.db, report stan/raport/pelny.json (ro mount /raport in webmail, plugin raport_poczty)
   - name: mail.attachment.saved
-    carrier: folder /mnt/crucial/dokumenty/consume/poczta/{paragon,rachunki,zalaczniki} (odsiew rw mount /dokumenty; .part, then rename)
+    carrier: need `wrzutnia-dokumentow` (odsiew rw mount /dokumenty), subfolders {paragon,rachunki,zalaczniki}; .part, then rename
   - name: mail.document.queued
     carrier: file /opt/poczta/stan/dokumenty/dokumenty.json (file, source, date, amount, kind, due; no mail text)
   - name: mail.report.sent
@@ -22,8 +22,8 @@ emits:
     carrier: none of its own; today only label okazja inside mail.message.labelled
 consumes:
   - name: paperless.deadline.updated
-    carrier: file /opt/paperless/stan/terminy.json (ro mount /terminy-stan in odsiew, daily report)
+    carrier: a section of need `sekcje-raportu` (ro mounts under /sekcje in odsiew, daily report and full page)
   - name: finance.transaction.matched
-    carrier: file /opt/firefly/stan/dokumenty.json (ro mount /finanse-stan in odsiew, report footer and full page)
+    carrier: a section of need `sekcje-raportu` (report footer and full page)
   - name: finance.receipts.reconciled
-    carrier: file /opt/firefly/stan/paragony/reconciliation.json (ro mount /finanse-stan in odsiew, one line in the report footer)
+    carrier: a section of need `sekcje-raportu` (one line in the report footer)
