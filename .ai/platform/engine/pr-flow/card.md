@@ -4,7 +4,7 @@ description: Engine part pr-flow - the path of a PR from CI to merge and deploy 
 domain: agent-factory
 code_refs: [.ai/platform/engine/pr-flow/kod/**]
 docs: [.ai/platform/standards/handoff/README.md]
-generated: {by: claude-code/homelab, at: 2027-01-01T01:12:59Z}
+generated: {by: claude-code/homelab, at: 2027-01-02T02:36:25Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: pr-flow (merge-guard and the PR path)
@@ -20,6 +20,7 @@ Part of [engine](../card.md). Runs in [claude](okf:infra/compute/claude) (CT 103
 - Merge classes A/B/C come from the changed paths in `.ai/platform/engine/pr-flow/kod/klasy.json` (`.github/CODEOWNERS` generated from it); merge only through `.ai/platform/engine/pr-flow/kod/automerge` or the owner. [card agent-workflow; `CLAUDE.md` „Changes to the repo”]
 - A review B FAIL ends its run `failed`; the owner's dismissal (root file, one line per PR and head) passes it in `automerge` only when the verdict is the sole reason (HOM-2024). [card [pr-review](../../../okf/pr-review.md)]
 - Jev measurement data, exactly `.ai/platform/engine/jev/kod/data/<name>.jsonl`, needs no deploy plan (`etap2`) and no agent `write_paths` (K3 of `recenzja-b`); K1 and K2 still judge it, and any other path in the PR is judged as before (HOM-2052). [card [pr-review](../../../okf/pr-review.md)]
+- A unit whose `deploy-exception.yaml` on `origin/main` ends `policy.none` with „nothing is installed on a host” needs no deploy plan (`etap2`, `pr-utworz`) and holds no label `do-wdrożenia` (`pr-etykiety`); all three use `nothing_installed()` of `etap2`, and a missing or unreadable record exempts nothing (HOM-2276). [card [pr-review](../../../okf/pr-review.md)]
 - PR timer `pr-powiadomienia` (CT 103): conflict auto-merge, red CI loop, draft → ready, owner merges; starts no review. Session hook: card [pr-watch](../../../okf/pr-watch.md). [card [pr-timer](../../../okf/pr-timer.md)]
 - Ledger: `.ai/platform/engine/ledger/kod/zdarzenie` appends JSONL events in CT 103 and never rewrites them; it is the source of truth for what the factory did. [cards [event-ledger](../../../okf/event-ledger.md), [event-names](../../../okf/event-names.md), [event-hosts](../../../okf/event-hosts.md)]
 - Owner side without a session (supervisor brake, hung sessions and the `hold` exception, owner inbox, triage, hygiene scan, weekly metrics): card [owner-loop](../../../okf/owner-loop.md) and the cards it links.
