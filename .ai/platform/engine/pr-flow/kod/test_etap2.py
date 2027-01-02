@@ -866,7 +866,7 @@ class ReuseTest(unittest.TestCase):
                 self.assertTrue(et.wynik(7, SHA, "inny opis", files)["ok"], cls)
             read.assert_not_called()
 
-    def work(self, cls, read, k=None):
+    def work(self, cls, read, k=None, checks=None):
         """The real worker body with git, GitHub and the checks replaced; returns what it saved."""
         done = mock.Mock(returncode=0, stdout="m" * 40, stderr="")
         run = run_name(os.getpid(), "a")
@@ -874,7 +874,7 @@ class ReuseTest(unittest.TestCase):
                 mock.patch.object(et, "pr_view", return_value={"body": PLAN}), \
                 mock.patch.object(et, "pr_files", return_value=STACK), \
                 mock.patch.object(et, "klasa", return_value=cls), \
-                mock.patch.object(et, "run_checks", return_value={"ok": True, "exit": 0}) as self.checks, \
+                mock.patch.object(et, "run_checks", side_effect=checks or (lambda sha: {"ok": True, "exit": 0})) as self.checks, \
                 mock.patch.object(et, "k1_k3", return_value=k or {"wymagany": False, "ok": True}), \
                 mock.patch.object(et, "model_prompt", return_value={"paths": [], "ok": True}), \
                 mock.patch.object(et, "policy_at", **read) as at:
@@ -916,6 +916,23 @@ class ReuseTest(unittest.TestCase):
             et.write_result(res)  # published: the next call with a readable policy judges the plan again
             self.fake_spawn()
             self.assertTrue(et.wynik(7, SHA, PLAN, STACK)["ok"], read)
+
+    def test_czas_is_the_start_of_the_run_not_its_end(self):  # HOM-2233 A1
+        clock = [0]  # minutes
+
+        def checks(sha):
+            clock[0] += 1
+            return {"ok": True, "exit": 0}
+        with mock.patch.object(et.time, "gmtime",
+                               lambda *a: time.struct_time((2027, 1, 2, 0, clock[0], 0, 5, 2, 0))):
+            res, _ = self.work("A", {"side_effect": AssertionError("read")}, checks=checks)
+        self.assertEqual((clock[0], res["czas"]), (1, "2027-01-02T00:00:00Z"))
+
+    def test_the_worker_does_not_inherit_the_callers_umask(self):  # HOM-815 A1
+        show = [sys.executable, "-c", "import os, sys; print(oct(os.umask(0)), file=sys.stderr)"]
+        self.addCleanup(os.umask, os.umask(0o077))
+        with mock.patch.object(et, "worker_command", return_value=show):
+            self.assertEqual(et.run_worker(7, SHA, "abc"), (0, "0o22"))
 
     def test_worker_error_is_no_result(self):
         self.fake_spawn(err="2026-12-01 git fetch failed")
