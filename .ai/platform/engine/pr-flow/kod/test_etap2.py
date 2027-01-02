@@ -536,6 +536,24 @@ class RulesTest(unittest.TestCase):
         sec = "## Wdrożenie" + NL + D + "; Wdrożenie: x; Sprawdzenie: curl; Wycofanie: revert" + NL
         self.assertEqual(len(et.plan(sec, STACK, "B")["braki"]), 1)
 
+    def test_a_lower_case_label_inside_a_sentence_is_no_second_label(self):
+        """HOM-2335 A3: the sentence of #1791 passes; a real repeat of a label stays a gap."""
+        for text in (body(back="`ssh pve-op app-rollback homepage`, gdy to najnowsze wdrożenie: cofa je w całości"),
+                     body(back="revert, potem ponowne sprawdzenie: curl"),
+                     "## Wdrożenie" + NL + D + "; Sprawdzenie: curl; Wycofanie: cofa wdrożenie: x" + NL):
+            self.assertEqual(et.plan(text, STACK, "B")["braki"], [], text)
+        gap = "etykieta `%s:` występuje więcej niż raz; zostaw jedną"
+        for text, label in ((body() + "Wdrożenie: x" + NL, "Wdrożenie"),
+                            (body(back="revert; wdrożenie: x"), "Wdrożenie"),
+                            (body(back="revert" + NL + "- wdrożenie: x"), "Wdrożenie"),
+                            (body(back="revert, Wdrożenie: x"), "Wdrożenie"),
+                            (body(check="wycofanie: revert"), "Wycofanie")):
+            self.assertIn(gap % label, et.plan(text, STACK, "B")["braki"], text)
+        # the text after the word stays in its part, so its pve-op mentions are still read
+        self.assertFalse(et.plan(body(back="revert, gdy wdrożenie: `ssh pve-op recent`"), STACK, "B")["ok"])
+        # without another label of that name the word is the label, as before
+        self.assertTrue(et.plan("Wdrożenie: %s sprawdzenie: curl, wycofanie: revert" % D + NL, STACK, "B")["ok"])
+
     def test_target_outside_the_policy_is_rejected(self):
         """HOM-1143: a target in neither list gets a clear message; the given policy decides."""
         files = [{"filename": "deploy/nowy-x/a.yaml"}]
