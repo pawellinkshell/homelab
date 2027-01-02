@@ -2,8 +2,9 @@
 Description=Metryki fabryki: tydzien do projektu P-HOM-16, poniedzialek 07:10 (HOM-406)
 
 [Timer]
-OnCalendar=Mon *-*-* 07:10:00
-Persistent=true
+# Inert until its job gets a new timer name (HOM-2273): a past date never fires.
+OnCalendar=2000-01-01 00:00:00
+Persistent=false
 Unit=ct103-zadanie@metryki.service
 
 [Install]

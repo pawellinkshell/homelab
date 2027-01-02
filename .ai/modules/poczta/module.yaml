@@ -8,10 +8,12 @@ smoke:
     expect: 'Poczta'
 deploy:
   mode: auto
+  migrates: [webmail]
+  rollback: files+dump
   accepted_risk:
     issue: HOM-1984
     scope: minor
-    why: 'Roundcube keeps an SQLite database; no dump is taken right before a deploy, so a rollback after a migration may need the last nightly copy'
+    why: 'Roundcube keeps an SQLite database: a rollback after a migration needs the dump taken right before the deploy, and no restore from it has been tried yet'
     review_by: 2027-03-22
 backup:
   pbs:
@@ -25,11 +27,13 @@ state:
     - /mnt/crucial/poczta
     - /mnt/crucial/poczta-indeks
     - /opt/pub/poczta
-  shared:
-    - /mnt/crucial/dokumenty/consume/poczta
+  shared: []
   databases:
     - {service: odsiew, kind: sqlite, dump: none, restore_tested: null}
-    - {service: webmail, kind: sqlite, dump: none, restore_tested: null}
+    - {service: webmail, kind: sqlite, path: /var/roundcube/db/sqlite.db, dump: pre_deploy, restore_tested: null}
+needs:
+  - {name: wrzutnia-dokumentow, kind: folder, mode: rw, services: [odsiew], target: /dokumenty}
+  - {name: sekcje-raportu, kind: collection, of: report, services: [odsiew], target: /sekcje}
 publish:
   - {name: summary, schema: 1, path: summary.json, max_age: 1h, sample: kod/summary.sample.json}
 tile: {title: Poczta, view: key-value, from: summary}

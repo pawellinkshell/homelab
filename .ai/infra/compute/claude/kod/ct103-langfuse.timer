@@ -2,9 +2,9 @@
 Description=Sesje CT 103, przebiegi Orca i claude -p z CT 101 jako slady w Langfuse (CT 110), co 10 min (HOM-519, HOM-520)
 
 [Timer]
-OnCalendar=*:03/10
-RandomizedDelaySec=120
-Persistent=true
+# Inert until its job gets a new timer name (HOM-2273): a past date never fires.
+OnCalendar=2000-01-01 00:00:00
+Persistent=false
 Unit=ct103-zadanie@langfuse.service
 
 [Install]
