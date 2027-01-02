@@ -27,7 +27,7 @@ Usage:
     .ai/platform/engine/higiena/kod/po_scaleniu.py cykl [--proba]       # report new findings + weekly summary
 Options: --dni N (merged PRs of the last N days for (a)/(c), default 14), --max-nowych N
 (new issues per run, default 10; the rest waits for the next run).
-Exit codes: 0 done (findings or not), 1 a Linear write failed, 2 bad usage, 3 GitHub unreadable.
+Exit codes: 0 done (findings or not), 1 a Linear write failed or Linear or `pve-op` is unreadable, 2 bad usage, 3 GitHub unreadable.
 """
 import argparse
 import datetime as dt
