@@ -6,6 +6,8 @@ Opis, warstwy ochrony i model zagrożeń: [niżej](#pve-op-operacje-root-dla-age
 |---|---|---|
 | `pve-op` | `/usr/local/sbin/pve-op` (`root:root 755`) | Python 3.11+ (`tomllib`), tylko biblioteka standardowa |
 | `policy.toml` | `/etc/pve-op/policy.toml` (`root:root 644`) | Lista dozwolonych; zmiana tylko przez PR |
+| `jednorazowe.json` | — (czytany z `origin/main`) | Kroki jednorazowe `copy`/`remove` dla `one-off` (HOM-2249); klasa C, zmiana tylko przez PR właściciela |
+| — | `/var/lib/pve-op/one-off/<nazwa>.json` | Zapis wykonanego kroku jednorazowego; po wycofaniu `<nazwa>.rolled-back.json` |
 | — | `/etc/pve-op/mode` | `shadow` (domyślnie) albo `enforce`; od 2026-11-11 `enforce` |
 | — | `/var/log/pve-op.jsonl`, `/var/lib/pve-op/state.json`, `/var/lib/pve-op/built.json`, `/var/lib/pve-op/wiring.json` | Log, licznik dzienny, commit ostatniej udanej przebudowy obrazu na stos i usługę (HOM-1364) oraz w `wiring.json` pliki spięcia zapisane przez `app-deploy` (HOM-2149) i ostatnio wdrożony commit stosu (HOM-2180) |
 | — | `/var/lib/pve-op-status/summary.json` (katalog `0755`, plik `0644`) | Podsumowanie dla kafelka pve-op (czyta `claude-gate`); `/var/lib/pve-op` zostaje `0700` ([HOM-176](https://linear.app/pawel-linkshell-homelab/issue/HOM-176)) |
@@ -36,6 +38,9 @@ ssh pve-op app-rollback homepage    # wycofanie ostatniego app-deploy (do 24 h, 
 ssh pve-op app-orphans homepage     # kontenery stosu, których usługi nie ma już w plikach compose (HOM-2146)
 ssh pve-op app-remove-orphan homepage stara   # usuwa kontener takiej usługi; wolumeny i pliki zostają
 ssh pve-op deploy-rollback bramka   # wycofanie ostatniego deploy komponentu (do 24 h, HOM-581; zwykle przez wdroz.py)
+ssh pve-op one-off-diff hom-2209-power-tools      # co ruszy krok z jednorazowe.json: ścieżki, właściciel, tryb, rozmiar (HOM-2249)
+ssh pve-op one-off hom-2209-power-tools           # wykonuje ten krok, raz
+ssh pve-op one-off-rollback hom-2209-power-tools  # cofa go
 ssh pve-op mkdir-app 101 firefly    # nowy pusty /opt/firefly (UID 1000); także CT 109 (HOM-359)
 ssh pve-op asus-poweroff            # tylko gdy nie ma backupu ani zadania PBS
 ssh pve-op ha-zdania                # pliki zdań głosowych glos z origin/main do HA (VM 100), potem restart HA (HOM-617)
@@ -81,7 +86,7 @@ Bez niej każdy z trzech kluczy może wdrożyć każdy stos z listy. Nazwa wywo�
 | `stacks` | `app-deploy`, `app-rollback`, `app-remove-orphan` |
 | `components` | `deploy`, `deploy-rollback` |
 | `targets` | `run-unit`, `restart`, `mkdir-app` (`pve` albo numer gościa) |
-| `ops` | pozostałe zmiany, po nazwie (`self-update`, `ha-zdania`, `asus-poweroff`) |
+| `ops` | pozostałe zmiany, po nazwie (`self-update`, `ha-zdania`, `asus-poweroff`, `one-off`, `one-off-rollback`) |
 | `whole_ct` | `snapshot`, `apt-upgrade`: działają na całym gościu, czyli na wszystkich jego stosach |
 
 `"*"` oznacza wszystko, na co i tak pozwala reszta polityki; brak listy = nic. Zakres tylko zawęża, żadnej wcześniejszej odmowy nie znosi. Odczyty są otwarte dla każdego klucza, a wywołania lokalne (root na `pve`) nie są sprawdzane.
@@ -145,6 +150,9 @@ Wycofanie (root na `pve`): poprzednie `policy.toml` z obiektu git (jak w [Instal
 | `app-rollback <stos>` | 1 | Przywraca pliki sprzed ostatniego `app-deploy` stosu, potem `up -d`. Przerwa tylko w tym stosie | Tak: `app-deploy` tych samych plików | Tylko najnowsze wdrożenie, do 24 h, tylko pliki niezmienione od wdrożenia (sha256), raz na wdrożenie; także w dzień ([szczegóły](#wycofanie-app-rollback)) |
 | `app-orphans <stos>` | 0 | Pobranie `main`, odczyt nazw usług z plików compose stosu i listy jego kontenerów; agent widzi nazwę usługi, stan i skrót ID, nigdy treść konfiguracji | — | Stos z listy `[apps]`; poza oknem backupu; nie liczy się do limitu |
 | `app-remove-orphan <stos> <usługa>` | 1 | Zatrzymuje i usuwa kontenery jednej usługi, której nie ma już w plikach compose stosu. Dane zapisane tylko w warstwie kontenera przepadają | Nie dla kontenera; wolumeny, obraz i pliki zostają, a usługa wraca przez revert PR i `app-deploy` | Tylko projekt i katalog tego stosu; odmowa, gdy usługa jest w compose albo gdy compose lub listy kontenerów nie da się odczytać; bez `-v` i `-f`; `[callers] stacks`; limit dzienny; także w dzień ([szczegóły](#kontenery-usuniętych-usług-app-remove-orphan)) |
+| `one-off-diff <nazwa>` | 0 | Ujawnienie ścieżek, właściciela, trybu i rozmiaru plików z kroku oraz tego, czy plik jest taki sam jak wskazany drugi; nigdy treści | — | Nazwa z `jednorazowe.json` na `origin/main`; poza oknem backupu; nie liczy się do limitu |
+| `one-off <nazwa>` | 2 | Zły wpis na liście przenosi pliki, których stos jeszcze używa; **zatwierdzeniem jest merge PR** z wpisem (klasa C, scala tylko właściciel) | Tak: `one-off-rollback`; `remove` tylko przenosi pliki, `copy` niczego nie nadpisuje | Jeden krok z listy, raz; ścieżki tylko pod `/opt/<stos>/` ([szczegóły](#kroki-jednorazowe-one-off)); CT 101 i 109 tylko w nocy; `[callers] ops`; limit dzienny |
+| `one-off-rollback <nazwa>` | 2 | Pliki wracają na miejsce albo kopia z niego znika | Tak: `one-off` jeszcze raz | Tylko krok z zapisem wykonania; nie nadpisuje pliku, który pojawił się w starym miejscu; CT 101 i 109 tylko w nocy; limit dzienny |
 | `mkdir-app 101\|109 <nazwa>` | 1 | Pusty katalog `/opt/<nazwa>` (właściciel 1000) | Tak, właściciel usuwa pusty katalog | Tylko CT 101 i CT 109, tylko nowy katalog (`mkdir` bez `-p` kończy się błędem, gdy istnieje); limit dzienny |
 | `asus-poweroff` | 1 | ASUS się wyłącza; PBS i węzeł `pbs` niedostępne do następnego WoL | Tak, WoL (timer `wake-pbs-for-backup` co noc albo właściciel) | Tylko gdy nie działa usługa nocnego backupu, `vzdump` na `pve` ani zadanie PBS ([szczegóły](#asus-asus-poweroff)); poza oknem backupu; limit dzienny |
 | `ha-zdania` | 2 | HA w VM 100 uruchamia się ponownie (ok. 1 min bez Assist i automatyzacji); zły plik zdań psuje Assist | Tak: poprzednia treść obu plików w `/var/lib/pve-op/backup/ha-zdania/`; zwykle revert PR i ponowne `ha-zdania` | Tylko dwa pliki z listy w kodzie, tylko z `origin/main`, sprawdzenie sha256 przed i po zapisie; bez zmian nic nie robi; `[ha_zdania] allowed`; poza oknem backupu; limit dzienny ([szczegóły](#pliki-zdań-ha-ha-zdania)) |
@@ -360,6 +368,29 @@ Gdy stos nie ma jeszcze zapisu, commit pochodzi z `files.json` najnowszego niewy
 - potem `docker stop` i `docker rm`; gdy `stop` się nie uda, nic nie jest usuwane. Wolumeny, sieci, obrazy i pliki zostają;
 - w trybie cienia tylko wypisuje kontenery.
 
+#### Kroki jednorazowe (`one-off`)
+
+[HOM-2249](https://linear.app/pawel-linkshell-homelab/issue/HOM-2249). Przeniesienie albo skopiowanie plików w `/opt` po zmianie nazwy lub usunięciu stosu nie wymaga polecenia właściciela na hoście: krok stoi w [`jednorazowe.json`](jednorazowe.json), właściciel scala PR (klasa C), a agent woła `one-off <nazwa>`. W wywołaniu nie ma ścieżki ani polecenia, jest tylko nazwa. Plik listy jest czytany z `origin/main` przy każdym wywołaniu, więc nowy krok nie wymaga `self-update`.
+
+| Pole | Znaczenie |
+|---|---|
+| `ct` | CT z `[apps] cts`, tekstem, np. `"101"` |
+| `action` | `copy` albo `remove` |
+| `src` | Plik albo katalog |
+| `dest` | Tylko `copy`: nowe miejsce; nie może istnieć, a jego katalog nadrzędny musi |
+| `not_before` | Opcjonalnie: najwcześniejszy dzień wykonania, `RRRR-MM-DD` |
+| `same_as` | Opcjonalnie, tylko `remove`: plik w `src` → plik, który musi mieć tę samą treść (`cmp`, wypisuje tylko wynik). Inna treść = odmowa |
+
+Każde inne pole unieważnia wpis.
+
+- **Ścieżki.** Tylko poniżej `/opt/<stos>/`, gdzie stos jest w `[apps]`; nigdy sam katalog stosu, `..`, wzorzec ani droga przez link symboliczny. Poza tym zamknięta lista w kodzie: dawny stos `/opt/immich-power-tools` w CT 101 ([HOM-2209](https://linear.app/pawel-linkshell-homelab/issue/HOM-2209)) i pliki `/opt/vaultwarden/docker-compose.yml.bak*` w CT 109, tylko `remove` ([HOM-2097](https://linear.app/pawel-linkshell-homelab/issue/HOM-2097)).
+- **`remove`** przenosi `src` do `/opt/.pve-op-one-off/<nazwa>-<czas>` w tym samym CT (katalog roota, `0700`). Niczego nie kasuje, więc nie zwalnia miejsca, a plik z sekretem dalej tam leży. Kasowanie tej kopii: [HOM-2266](https://linear.app/pawel-linkshell-homelab/issue/HOM-2266).
+- **`copy`** robi `cp -a` najpierw do tego samego katalogu, a potem jedną zmianą nazwy ustawia kopię w `dest`. Właściciel i tryb zostają. Limit 10 minut.
+- **Raz.** Przed zmianą `pve-op` zapisuje krok w `/var/lib/pve-op/one-off/<nazwa>.json`. Kolejne wywołanie niczego nie zmienia i podaje, kiedy krok się wykonał. Zapis bez końca (błąd w połowie) albo nieczytelny oznacza odmowę, a pod użytą nazwą nie da się wykonać innego kroku.
+- **`one-off-rollback`** działa z tego zapisu, bez limitu 24 h i także po błędzie w połowie. Po `remove` pliki wracają; gdy stare miejsce jest znów zajęte, odmowa. Po `copy` kopia trafia do `/opt/.pve-op-one-off/<nazwa>-<czas>-undone`, więc późniejsze zmiany w niej nie giną. Potem krok można wykonać ponownie.
+- **Nocna renowacja (05:20)** nie wykonuje tych kroków: nie zna tych operacji, zmiana `jednorazowe.json` daje w niej tylko komentarz w PR, a wywołujący `renowacja` nie ma ich w `ops`.
+- `pve-op` nie zatrzymuje kontenerów i nie sprawdza, czy któryś używa `src`. To sprawdza autor PR z wpisem.
+
 ### ASUS (`asus-poweroff`)
 
 ASUS (PVE `pbs` + PBS) wyłącza się co noc sam (`pbs-poweroff` po backupie Immicha, [`.ai/platform/services/nightly-backup/kod`](../../nightly-backup/kod)). `asus-poweroff` służy do wyłączenia go po pracy w dzień (np. po ręcznym WoL) bez przełącznika. Używa tej samej ścieżki co `pbs-poweroff`: klucza `/root/.ssh/pbs-poweroff-auto` z wymuszonym poleceniem `poweroff` na ASUS-ie.
@@ -407,6 +438,8 @@ Pierwszy przebieg na żywo (`6a821a2f`, 2026-11-08, $1.03): `status` → `restar
 HOM-130 dodał: groźne wywołania nowych operacji (wstrzykiwanie, ścieżki, `.env`, stosy spoza listy, `mkdir-app` poza CT 101) sprawdzane w planie, przez `can-i` i przez prawdziwe wywołanie w trybie `enforce` (0 przepuszczonych, nic nie zostało uruchomione); 78 złośliwych manifestów stosów (sekrety, katalogi danych, ścieżki, uprawnienia, usługi); `app-deploy` na prawdziwym repo git (instalacja z właścicielem 1000, kopia, brak zmian, przywrócenie po błędzie `config`, kontener bez stanu `running`, brak katalogu, link symboliczny, katalog roota); filtr sekretów w `diag config`; warunek `pbs-idle` (każdy powód odmowy, hasło PBS nie trafia do logu); `can-i` bez skutków ubocznych.
 
 HOM-2011 dodał izolację wywołujących: klucz stosu `firefly` nie wdroży `paperless`, a wywołujący nieznany, bez nazwy lub ze złą nazwą nie wykona żadnej z operacji zmieniających; próby podania nazwy w żądaniu i w zmiennych; operacje na całym CT; tryb próbny niczego nowego nie blokuje i nie znosi starych odmów.
+
+HOM-2249 dodał testy `one-off`: prawdziwe `cp`, `mv`, `find` i `realpath` w katalogu udającym CT, złe wpisy listy, linki symboliczne, drugie wywołanie, błąd w połowie i wycofanie, brak treści w `one-off-diff`, okna czasowe i renowacja, która nie wykonuje kroków.
 
 HOM-286 dodał testy `self-update`: stała lista plików w kodzie, instalacja z kopią i wierszem na kafelku, brak zmian, `self-update-diff` bez zapisu, błąd testów nowej wersji (nic nie podmienione), błąd `help` po podmianie (powrót, także usunięcie pliku, którego wcześniej nie było), odrzucenie pliku, który się nie kompiluje, nie jest Pythonem albo polityki bez `[targets]`, tryb cienia, link symboliczny na hoście, wyłącznik w polityce, okno backupu, `can-i`, prawdziwe uruchomienie testów w katalogu tymczasowym.
 

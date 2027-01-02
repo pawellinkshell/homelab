@@ -297,7 +297,8 @@ class Fuzz(unittest.TestCase):
                  "--since", "--lines", "2h", "30m", "1d", "50", "999", "x", "pveop-x", "..",
                  "/etc", ";", "$(id)", "|", "&&", "`id`", "-f", "--help", "*", "\n", "\t", "'",
                  "a..b", "ssh.service", "sshd.service", "deploy", "deploy-diff", "pve-op",
-                 "claude-gate", "homepage", "Orca", "orca/x", *POL["deploy"]["components"],
+                 "claude-gate", "homepage", "Orca", "orca/x", "one-off", "one-off-diff", "one-off-rollback",
+                 *POL["deploy"]["components"],
                  "diag", "app-deploy", "app-diff", "mkdir-app", "asus-poweroff", "can-i", "ha-zdania",
                  "config", "disk", "storage", "snapshots", "docker", "sums", "immich", ".env",
                  "opt", *po.DIAG_WHAT, *POL["apps"]["stacks"]]
@@ -594,7 +595,8 @@ class CallerIsolation(MainBase):
     # one call per changing op; each is allowed by the policy lists at night
     CHANGES = ["app-deploy firefly", "app-rollback firefly", "app-remove-orphan firefly old", "deploy orca", "deploy-rollback orca",
                "run-unit pve update-report.service", "restart 104 caddy.service", "mkdir-app 101 new-app",
-               "snapshot 101 x", "apt-upgrade 101", "self-update", "ha-zdania", "asus-poweroff"]
+               "snapshot 101 x", "apt-upgrade 101", "self-update", "ha-zdania", "asus-poweroff",
+               "one-off old", "one-off-rollback old"]
     FIREFLY = """
 [callers.firefly]
 stacks = ["firefly"]
@@ -605,8 +607,9 @@ whole_ct = []
         super().setUp()
         self.set_mode("enforce")
         self.reached = []  # git-based ops are stubbed: only "did the call get past the check" matters
-        for name in ("app_deploy", "app_rollback", "app_orphans", "deploy", "deploy_rollback", "self_update", "ha_zdania"):
-            patch = mock.patch.object(po, name, side_effect=self.reach)
+        for name in ("app_deploy", "app_rollback", "app_orphans", "deploy", "deploy_rollback", "self_update", "ha_zdania",
+                     "one_off", "one_off_rollback"):
+            patch = mock.patch.object(po, name, side_effect=self.reach, create=True)
             patch.start()
             self.addCleanup(patch.stop)
         patch = mock.patch.object(po, "check_precondition", return_value=None)
@@ -3054,7 +3057,7 @@ class SelfUpdate(DeployBase):
             with self.subTest(moved=moved):
                 ok, tail = result.result()
                 self.assertTrue(ok, tail)
-                self.assertIn("skipped=4", tail)
+                self.assertIn("skipped=7", tail)
 
 
 def load_stosy():
@@ -3918,6 +3921,308 @@ class HaZdania(DeployBase):
         self.assertEqual(rc, 1, out)
         self.assertIn("HA not restarted", out)
         self.assertFalse(any("docker" in c for c in self.calls))
+
+
+class OneOff(DeployBase):
+    """HOM-2249: one-off steps from jednorazowe.json. The guest is a temp directory: realpath, find,
+    cp and mv really run, with /opt moved below it."""
+    LIST = f"{KOD}/jednorazowe.json"
+    OLD, NEW = "/opt/immich-power-tools", "/opt/immich/power-tools.env"
+    REMOVE = {"ct": "101", "action": "remove", "src": OLD}
+    COPY = {"ct": "101", "action": "copy", "src": "/opt/metryki/agent-data", "dest": "/opt/gniazdo-101/agent-data"}
+
+    def setUp(self):
+        super().setUp()
+        self.guest = os.path.realpath(self.d) + "/guest"
+        self.cut = ()                        # commands that fail, by program name
+        for path, text in {self.OLD + "/power-tools.env": "KEY=TAJNE\n", self.OLD + "/docker-compose.yml": "x\n",
+                           self.NEW: "KEY=TAJNE\n", "/opt/metryki/agent-data/a/id": "TAJNE2",
+                           "/opt/metryki/agent.env": "KEY=TAJNE\n", "/opt/gniazdo-101/x": "x"}.items():
+            self.put(path, text)
+        os.chmod(self.at(self.NEW), 0o600)
+        self.steps(**{"old-tools": self.REMOVE, "agent-data": self.COPY})
+
+    def steps(self, **steps):
+        self.commit({self.LIST: steps})
+
+    def at(self, path):
+        return self.guest + path
+
+    def put(self, path, text="x"):
+        os.makedirs(os.path.dirname(self.at(path)), exist_ok=True)
+        with open(self.at(path), "w") as f:
+            f.write(text)
+
+    def tree(self):
+        """{path: content} of the guest, links as their target."""
+        out = {}
+        for root, dirs, files in os.walk(self.guest):
+            for n in dirs + files:
+                p = os.path.join(root, n)
+                out[p[len(self.guest):]] = os.readlink(p) if os.path.islink(p) else None
+                if os.path.isfile(p) and not os.path.islink(p):
+                    with open(p) as f:
+                        out[p[len(self.guest):]] = f.read()
+        return out
+
+    def fake_run(self, argv, timeout, capture=False, env=None, text=True):
+        if argv[:2] != ["pct", "exec"]:
+            return super().fake_run(argv, timeout, capture, env, text)
+        self.calls.append(argv)
+        cmd = list(argv[4:])
+        if set(self.cut) & set(cmd):
+            return subprocess.CompletedProcess(argv, 1, "" if text else b"", "" if text else b"")
+        if cmd[0] == "install":              # the tests are not root
+            cmd = [x for i, x in enumerate(cmd) if x not in ("-o", "-g") and cmd[i - 1] not in ("-o", "-g")]
+        cmd = [self.guest + x if x == "/opt" or x.startswith("/opt/") else x for x in cmd]
+        r = REAL_RUN(cmd, timeout, True, {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}, False)
+        out = r.stdout.replace(self.guest.encode(), b"")
+        return subprocess.CompletedProcess(argv, r.returncode, out.decode() if text else out, "")
+
+    def go(self, *args, now=NIGHT):
+        return self.main(*args, now=now)
+
+    def refused(self, *args, why, rc=3, now=NIGHT):
+        before = self.tree()
+        got, out = self.go(*args, now=now)
+        self.assertEqual(got, rc, out)
+        self.assertIn(why, out)
+        self.assertEqual(self.tree(), before)
+
+    # A1
+    def test_a1_runs_only_a_named_step_of_main(self):
+        rc, out = self.go("one-off", "agent-data")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.tree()["/opt/gniazdo-101/agent-data/a/id"], "TAJNE2")
+        self.assertEqual(self.tree()["/opt/metryki/agent-data/a/id"], "TAJNE2")
+        self.assertIn(self.OLD, self.tree())                  # the other step did not run
+        self.assertEqual((self.last()["target"], self.last()["decision"]), ("101", "executed"))
+        self.refused("one-off", "nie-ma", why="no step nie-ma")
+        for op in ("one-off", "one-off-diff", "one-off-rollback"):
+            for args in ((self.OLD,), ("old-tools", "/opt/x"), ("rm", "-rf"), ("../x",), (), ("old-tools;id",)):
+                with self.subTest(op=op, args=args):
+                    self.refused(op, *args, why="usage", rc=2)
+
+    # A2
+    def test_a2_list_is_class_c(self):
+        path = os.path.join(ROOT, ".ai/platform/engine/pr-flow/kod/automerge")
+        if not os.path.isfile(path):
+            self.skipTest("self-update temp copy has no automerge")
+        loader = importlib.machinery.SourceFileLoader("automerge_klasy", path)
+        am = importlib.util.module_from_spec(importlib.util.spec_from_loader("automerge_klasy", loader))
+        loader.exec_module(am)
+        self.assertEqual(am.classify(self.LIST), "C")
+
+    def test_a2_steps_of_the_repo_are_valid(self):
+        path = os.path.join(HERE, "jednorazowe.json")
+        if not os.path.isfile(path):
+            self.skipTest("self-update copies no step list")
+        with open(path) as f:
+            steps = json.load(f)
+        for name in steps:
+            with self.subTest(step=name):
+                po.one_off_step(steps, name, POL)
+
+    def test_a2_validation(self):
+        ok = [self.REMOVE, self.COPY, {**self.REMOVE, "src": "/opt/homepage/hoststats-data/stan/spliit", "ct": "109"},
+              {**self.REMOVE, "ct": "109", "src": "/opt/vaultwarden/docker-compose.yml.bak-pr1654"},
+              {**self.COPY, "src": self.OLD + "/power-tools.env", "dest": self.NEW},
+              {**self.REMOVE, "not_before": "2027-01-05", "same_as": {"power-tools.env": self.NEW}}]
+        for step in ok:
+            with self.subTest(ok=step):
+                self.assertEqual(po.one_off_step({"x": step}, "x", POL), step)
+        bad = [[], {}, {**self.REMOVE, "action": "run"}, {**self.REMOVE, "command": "id"}, {**self.REMOVE, "dest": "/opt/immich/x"},
+               {k: v for k, v in self.COPY.items() if k != "dest"}, {**self.COPY, "same_as": {"a": self.NEW}},
+               {**self.REMOVE, "not_before": "jutro"}, {**self.REMOVE, "not_before": "2027-02-30"},
+               {**self.REMOVE, "same_as": {"../x": self.NEW}}, {**self.REMOVE, "same_as": {"a": "/etc/shadow"}}]
+        bad += [{**self.REMOVE, "ct": ct} for ct in ("103", "100", "pve", 101, None)]
+        bad += [{**self.REMOVE, "src": src} for src in (
+            "/opt", "/opt/", "/", "/etc/passwd", "/opt/immich", "/opt/immich/", "/opt/immich/../x", "/opt/immich/./x",
+            "/opt/immich//x", "/opt/containerd", "/opt/nieznany/x", "/opt/immich/*", "/opt/immich/a b", "opt/immich/x",
+            "/opt/immich/x\n", "/opt/.pve-op-one-off/x", "/opt/vaultwarden", "/opt/vaultwarden/vw-data", None)]
+        bad += [{**self.REMOVE, "ct": "109", "src": "/opt/vaultwarden/" + x} for x in
+                ("docker-compose.yml", ".env", "vw-data/db.sqlite3", "docker-compose.yml.bak/x")]
+        bad += [{**self.REMOVE, "ct": "109"}]                 # a former stack only in its own CT
+        bad += [{**self.COPY, "dest": d} for d in ("/opt/gniazdo-101", self.OLD + "/x", "/etc/cron.d/x", "/opt/metryki/agent-data",
+                                                   "/opt/metryki/agent-data/a/b")]
+        bad += [{**self.COPY, "src": "/opt/metryki"},
+                {**self.COPY, "ct": "109", "src": "/opt/vaultwarden/docker-compose.yml.bak-1", "dest": "/opt/homepage/x"}]
+        for step in bad:
+            with self.subTest(bad=step):
+                self.assertRaises(po.Deny, po.one_off_step, {"x": step}, "x", POL)
+
+    def test_a2_links_are_refused(self):
+        os.symlink(self.at("/opt/metryki"), self.at("/opt/immich/link"))
+        self.put("/etc/x")
+        os.symlink("/nie-ma", self.at("/opt/gniazdo-101/dangling"))
+        os.symlink(self.at("/etc"), self.at("/opt/gniazdo-101/etc"))
+        self.steps(a={**self.REMOVE, "src": "/opt/immich/link"}, b={**self.REMOVE, "src": "/opt/immich/link/agent.env"},
+                   c={**self.COPY, "dest": "/opt/gniazdo-101/dangling"}, d={**self.COPY, "dest": "/opt/gniazdo-101/etc/new"})
+        for name in "abcd":
+            with self.subTest(step=name):
+                self.refused("one-off", name, why="link")
+
+    # A3
+    def test_a3_second_call_changes_nothing_and_says_when(self):
+        for name in ("old-tools", "agent-data"):
+            with self.subTest(step=name):
+                self.assertEqual(self.go("one-off", name)[0], 0)
+                before = self.tree()
+                for op in ("one-off", "one-off-diff"):
+                    rc, out = self.go(op, name, now=NIGHT + dt.timedelta(days=1))
+                    self.assertEqual(rc, 0, out)
+                    self.assertIn("already done 2026-11-09 23:30", out)
+                    self.assertEqual(self.tree(), before)
+
+    def test_a3_a_used_name_cannot_carry_another_step(self):
+        self.go("one-off", "old-tools")
+        self.steps(**{"old-tools": {**self.REMOVE, "src": "/opt/metryki/agent.env"}})
+        self.refused("one-off", "old-tools", why="another step")
+
+    def test_a3_broken_record_is_not_a_fresh_start(self):
+        self.go("one-off", "old-tools")
+        with open(po.state_file("one-off/old-tools.json"), "w") as f:
+            f.write("{")
+        for op in ("one-off", "one-off-rollback"):
+            self.refused(op, "old-tools", why="record")
+
+    # A4
+    def test_a4_remove_moves_to_the_copy_and_rollback_brings_it_back(self):
+        before = self.tree()
+        rc, out = self.go("one-off", "old-tools")
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn(self.OLD, self.tree())
+        kept = po.ONE_OFF_TRASH + "/old-tools-20261109-233000"
+        self.assertEqual(self.tree()[kept + "/power-tools.env"], "KEY=TAJNE\n")
+        self.assertIn(kept, out)
+        self.assertEqual(os.stat(self.at(po.ONE_OFF_TRASH)).st_mode & 0o777, 0o700)
+        self.assertEqual(self.go("one-off-rollback", "old-tools")[0], 0)
+        after = self.tree()
+        self.assertIsNone(after.pop(po.ONE_OFF_TRASH))
+        self.assertEqual(after, before)
+        self.refused("one-off-rollback", "old-tools", why="not been run")
+        self.assertEqual(self.go("one-off", "old-tools", now=NIGHT + dt.timedelta(minutes=1))[0], 0)  # may run again
+
+    def test_a4_copy_refuses_an_existing_dest_and_rollback_takes_it_away(self):
+        self.steps(env={**self.COPY, "src": self.NEW, "dest": "/opt/gniazdo-101/p.env"}, x={**self.COPY, "dest": "/opt/gniazdo-101/x"})
+        self.refused("one-off", "x", why="exists")
+        self.assertEqual(self.go("one-off", "env")[0], 0)
+        self.assertEqual(os.stat(self.at("/opt/gniazdo-101/p.env")).st_mode & 0o777, 0o600)
+        self.put("/opt/gniazdo-101/p.env", "changed since")
+        self.assertEqual(self.go("one-off-rollback", "env")[0], 0)
+        self.assertNotIn("/opt/gniazdo-101/p.env", self.tree())
+        self.assertIn("changed since", self.tree().values())   # kept, not deleted
+        self.assertIn(self.NEW, self.tree())
+
+    def test_a4_rollback_never_overwrites(self):
+        self.go("one-off", "old-tools")
+        self.put(self.OLD + "/nowy")
+        self.refused("one-off-rollback", "old-tools", why="exists again")
+
+    def test_a4_a_failed_step_is_undone_by_rollback(self):
+        before = self.tree()
+        for name, prog in (("agent-data", "cp"), ("agent-data", "mv"), ("old-tools", "mv")):
+            with self.subTest(step=name, fails=prog):
+                self.cut = (prog,)
+                rc, out = self.go("one-off", name)
+                self.assertEqual(rc, 1, out)
+                self.assertIn("one-off-rollback " + name, out)
+                self.cut = ()
+                self.refused("one-off", name, why="did not finish")
+                rc, out = self.go("one-off-rollback", name)
+                self.assertEqual(rc, 0, out)
+                after = self.tree()
+                after.pop(po.ONE_OFF_TRASH)
+                self.assertEqual(after, before)
+
+    def test_a4_rollback_needs_a_running_ct(self):
+        self.go("one-off", "agent-data")
+        self.cut = ("stat",)
+        self.refused("one-off-rollback", "agent-data", why="CT 101")
+        self.cut = ()
+        self.assertEqual(self.go("one-off-rollback", "agent-data")[0], 0)
+
+    # A5
+    def test_a5_diff_shows_metadata_never_content(self):
+        before = self.tree()
+        uid = f"{os.getuid()}:{os.getgid()}"
+        for name, want in (("old-tools", ("power-tools.env", "docker-compose.yml")), ("agent-data", ("/opt/gniazdo-101/agent-data",))):
+            rc, out = self.go("one-off-diff", name, now=NOON)
+            self.assertEqual(rc, 0, out)
+            for x in (*want, uid, "bytes"):
+                self.assertIn(x, out)
+            self.assertNotIn("TAJNE", out)
+        self.assertRegex(self.go("one-off-diff", "old-tools")[1], r"0?6\d\d +%s +10 .*/power-tools\.env" % uid)
+        self.assertEqual(self.tree(), before)
+        self.assertEqual(po.count_today(NIGHT), 0)
+        self.assertFalse({"cat", "cp", "mv", "install"} & {c[4] for c in self.calls if c[:2] == ["pct", "exec"]})
+
+    def test_a5_same_as(self):
+        self.steps(s={**self.REMOVE, "same_as": {"power-tools.env": self.NEW}})
+        self.assertIn("same as " + self.NEW, self.go("one-off-diff", "s")[1])
+        self.put(self.NEW, "KEY=INNE\n")
+        rc, out = self.go("one-off-diff", "s")
+        self.assertEqual(rc, 0)
+        self.assertIn("DIFFERS from " + self.NEW, out)
+        self.assertNotIn("INNE", out)
+        self.refused("one-off", "s", why="differs")
+
+    # A6
+    def test_a6_windows_and_date(self):
+        for op in ("one-off", "one-off-diff", "one-off-rollback"):
+            self.refused(op, "old-tools", why="backup window", now=BACKUP)
+        self.refused("one-off", "old-tools", why="only at night", now=NOON)
+        self.go("one-off", "old-tools")
+        self.refused("one-off-rollback", "old-tools", why="only at night", now=NOON)
+        self.steps(s={**self.REMOVE, "src": self.NEW, "not_before": "2026-11-10"})
+        self.refused("one-off", "s", why="not before 2026-11-10")
+
+    def test_a6_can_i_answers_like_the_real_call(self):
+        def same(op, name, why=None, now=NIGHT):
+            with self.subTest(op=op, name=name, why=why):
+                before = self.tree()
+                rc, out = self.go("can-i", op, name, now=now)
+                self.assertEqual((rc, self.tree()), (3 if why else 0, before), out)
+                self.assertIn(why or "allowed now", out)
+                if why:
+                    self.refused(op, name, why=why, now=now)
+        self.steps(**{"old-tools": self.REMOVE, "later": {**self.REMOVE, "src": self.NEW, "not_before": "2026-11-10"}})
+        same("one-off", "old-tools")
+        same("one-off", "old-tools", "only at night", NOON)
+        same("one-off", "later", "not before 2026-11-10")
+        same("one-off", "nie-ma", "no step nie-ma")
+        same("one-off-diff", "later", now=NOON)               # a read has no night window and no date
+        same("one-off-rollback", "old-tools", "has not been run")
+        self.assertEqual(self.go("one-off", "old-tools")[0], 0)
+        same("one-off", "old-tools", now=NOON)                # already done: the real call changes nothing
+        same("one-off-rollback", "old-tools")
+        same("one-off-rollback", "old-tools", "only at night", NOON)
+        self.steps(**{"old-tools": {**self.REMOVE, "src": self.NEW}})
+        same("one-off", "old-tools", "use a new name")
+
+    def test_a6_scope_shadow_and_limit(self):
+        for name, allowed in (("platform", True), ("renowacja", False)):
+            for op in ("one-off", "one-off-rollback"):
+                p = plan(f"{op} old-tools", NIGHT)
+                self.assertEqual(po.caller_denial(p, POL, name) is None, allowed, (op, name))
+        with open(po.MODE_FILE, "w") as f:
+            f.write("shadow\n")
+        before = self.tree()
+        rc, out = self.go("one-off", "old-tools")
+        self.assertEqual((rc, self.tree(), self.last()["decision"]), (0, before, "shadow"), out)
+        self.assertEqual(po.count_today(NIGHT), 1)
+
+    @unittest.skipUnless(os.path.isfile(STOSY), "self-update temp copy has no .ai/platform/services/smoke/kod/")
+    def test_a6_renowacja_never_runs_a_step(self):
+        smoke = os.path.dirname(STOSY)
+        code = ("import sys; sys.path.insert(0, %r); import renowacja as r; "
+                "e = {'files': [%r], 'inne': True, 'renovate': False}; "
+                "print(r.tryb('pve-op', e)[0], 'pve-op' in r.SCALENIA | r.KOMPONENTY)" % (smoke, self.LIST))
+        r = subprocess.run(["python3", "-c", code], capture_output=True, text=True, cwd=smoke)
+        self.assertEqual(r.stdout.split(), ["komentarz", "False"], r.stderr)
+        for name in ("renowacja.py", "wdroz.py"):             # the only two programs of the 05:20 run that call pve-op
+            with open(os.path.join(smoke, name)) as f:
+                self.assertNotIn("one-off", f.read())
 
 
 if __name__ == "__main__":
