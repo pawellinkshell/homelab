@@ -341,6 +341,16 @@ class StateMapping(unittest.TestCase):
             self.assertEqual(self.conclusion(f, decision(action, stages))[1], "action_required",
                              (f.results[0].klasa, action, stages))
 
+    def test_hom2317_an_owner_wait_on_an_unknown_ci_result_names_it(self):
+        """renowacja reads this exact title (MG_CI_UNKNOWN) to word its owner ask."""
+        f = facts(intake())
+        for action in (Action.ESCALATE, Action.WAIT_OWNER):
+            for stages, ci, want in (((CI,), "nieznane_2", True), ((CI,), "FAIL", False),
+                                     ((CLAUDE,), "nieznane_2", False)):
+                row = {"action": action.value, "stages": [x.value for x in stages], "statuses": {"ci": ci}}
+                title = gr.outcome(f, decision(action, stages), row).title
+                self.assertEqual(title == "Czeka na właściciela: nieznany wynik CI", want, (action, stages, ci))
+
     def test_class_c_after_every_gate_is_success_for_the_owner(self):
         """K6 (HOM-832) A1: CI, run_checks and the Claude review passed (+ eval for model-prompt):
         `success` waiting for the owner's merge, the checklist still asks the owner, never MERGE."""
