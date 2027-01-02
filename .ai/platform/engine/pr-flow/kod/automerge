@@ -72,7 +72,8 @@ Changing the classes is class C: klasy.json and this script are owner only.
 Usage:
     .ai/platform/engine/pr-flow/kod/automerge 87            # check, then merge
     .ai/platform/engine/pr-flow/kod/automerge 87 --check    # check only
-Exit codes: 0 merged (or --check passed), 2 bad usage, 3 kill switch,
+Exit codes: 0 merged (or --check passed), 2 bad usage or a failed read of GitHub
+or of the run registry, 3 kill switch,
 4 refused (reasons printed), 5 merge failed.
 Log: ~/.local/state/claude-automerge/log.jsonl (one JSON line per attempt).
 After a merge the agent comments on the Linear issue (`linear comment`).
@@ -640,10 +641,24 @@ def recenzja_b():
     return mod
 
 
+def api_transient(error):
+    """HOM-2277: merge-guard's own rule for a passing GitHub API error (exit 2 with this text is
+    retried there). A rule that cannot be loaded: False, so the caller refuses."""
+    sys.path.append(str(ROOT / ".ai/platform/engine/merge-guard/kod"))
+    try:
+        from merge_guard.executor import github_api_transient
+        return github_api_transient(2, "automerge: " + error)
+    except Exception:  # noqa: BLE001 - fail closed
+        return False
+    finally:
+        sys.path.pop()
+
+
 def base_agents(pr):
     """Agent names at the PR base: the folders under the roots of recenzja-b AGENT_DIRS (GitHub
     contents API). A missing root lists nothing; None, so a refusal, on any other failure and
-    when no root exists (a bad ref answers 404 too, HOM-1110)."""
+    when no root exists (a bad ref answers 404 too, HOM-1110). A passing API error ends the script
+    with exit 2, which merge-guard retries (HOM-2277)."""
     if not pr.get("baseRefOid"):
         return None
     names, found = [], False
@@ -654,6 +669,11 @@ def base_agents(pr):
             if r.returncode:
                 if "(HTTP 404)" in r.stderr:
                     continue
+                error = "gh api contents/%s: %s" % (d.split("/{}")[0], r.stderr.strip())
+                if api_transient(error):
+                    print("automerge: " + error, file=sys.stderr)
+                    log({"pr": pr["number"], "result": "error", "error": error})
+                    sys.exit(2)
                 return None
             found = True
             names += [e["name"] for e in json.loads(r.stdout) if e.get("type") == "dir"]

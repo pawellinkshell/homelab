@@ -1,6 +1,6 @@
 smoke:
   checks:
-    - {name: kontenery, kind: custom, fn: wud_krytyczne_kontenery}
+    - {name: kontenery, kind: containers}
   e2e:
     none: 'WUD w CT 109: API za tokenem, wynik widać w kafelku „Aplikacje”'
 deploy: {mode: auto}

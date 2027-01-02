@@ -1503,6 +1503,32 @@ class JevAsks(unittest.TestCase):
         self.assertIn("bramka Jev zielona", ask)
         self.assertNotIn("Squash and merge", ask)
 
+    def test_unknown_ci_result_is_a_technical_block_not_a_decision(self):  # HOM-2317 A1
+        self.waiting("Czeka na właściciela: nieznany wynik CI")
+        self.go()
+        self.go()
+        issue, = self.issues
+        ask, = issue["comments"]
+        self.assertTrue(ask.startswith("**Dla właściciela**\n"))
+        for part in ("**Co:**", "**Po co:**", "**Kroki:**\n\n1. ", "**Jak sprawdzić:**",
+                     "**Co agent zrobi potem:**", "blokada techniczna"):
+            self.assertIn(part, ask)
+        self.assertNotRegex(ask, r"(?i)decyzj|zdecyduj|rebase|retry|Jev nie ocenił|squash")
+        self.assertNotRegex(self.co_i_kroki(ask), r"(?i)\bscal")
+        self.assertEqual(self.scores, [])
+
+    def test_the_technical_ask_hides_no_later_merge_ask(self):  # HOM-2317 A2
+        self.waiting("Czeka na właściciela: nieznany wynik CI")
+        self.go()
+        self.waiting()
+        self.go()
+        self.assertEqual(len(self.issues), 2)
+        self.assertIn("Squash and merge", self.issues[1]["comments"][0])
+        self.pr.update(state="closed", merged=True)
+        self.listed = []
+        self.go()
+        self.assertEqual(self.updates, [{"removedLabelIds": ["L"], "stateId": "D"}] * 2)
+
     def test_waiting_pr_with_red_ci_or_unscored_by_jev(self):  # HOM-2221 A1
         self.waiting()
         self.pr["labels"] = [{"name": r.AUTOMERGE_LABEL}]

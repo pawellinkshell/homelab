@@ -4,13 +4,13 @@ description: Docker image updates - Renovate PRs, merge by merge-guard, deploy b
 domain: platform
 code_refs: [renovate.json, .ai/platform/standards/updates/kod/README.md]
 docs: [.ai/platform/standards/updates/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-31T15:46:02Z}
+generated: {by: claude-code/homelab, at: 2026-12-31T17:58:25Z}
 verified: [{by: claude-code/homelab, at: 2026-11-21T09:42:20Z}]
 stale_after: "2027-02-11"
 sources:
   - {id: c-schedule, resource: "https://github.com/pawellinkshell/homelab/blob/main/renovate.json#L10", x-homelab-sha: "109f5fb5d117"}
   - {id: c-automerge, resource: "https://github.com/pawellinkshell/homelab/blob/main/renovate.json#L37-L41", x-homelab-sha: "43098ec1b22f"}
-  - {id: c-auto, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/immich/module.yaml#L10-L12", x-homelab-sha: "d48ee1f85b83"}
+  - {id: c-auto, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/immich/module.yaml#L19-L21", x-homelab-sha: "d48ee1f85b83"}
 ---
 # Updates: Docker images
 One layer, the image mechanism of the platform. The rule every layer keeps, and who updates the other layers: standard [updates](../platform/standards/updates/card.md).

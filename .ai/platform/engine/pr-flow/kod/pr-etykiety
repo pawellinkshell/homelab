@@ -71,6 +71,7 @@ def _load(name, path):
 
 
 am = _load("automerge_mod", HERE / "automerge")
+etap2 = _load("etap2_mod", HERE / "etap2")
 
 CZEKA = "czeka-na-właściciela"
 DO_WDROZENIA, WDROZONE = "do-wdrożenia", "wdrożone"
@@ -193,6 +194,7 @@ REPO_RUN = {"claude": ("node-update",),  # `ct103-zadanie@node-update` and the W
                      "przebieg", "przebiegi", "raport", "rejestr.py", "silnik.py", "weryfikatory", "wyzwalacz"),
             # ct103-zadanie (pojemnosc) or run by hand
             "tokens": ("baseline.py", "handoff-cost", "pojemnosc", "session-cost"),
+            "vaultwarden": ("tokeny-claude",),  # ct103-zadanie@tokeny-claude runs main-ro's copy (HOM-2262)
             # input of build.py: the pages it writes to www/ are in the manifest
             "audit": ("audit.json", "extra/change.json", "extra/homepage.json")}
 
@@ -207,10 +209,9 @@ def nothing_installed(path, root=REPO):
     """True when `policy.none` in the deploy-exception.yaml of the file's unit says „nothing is installed
     on a host” (HOM-2216); without a readable record the file may need a copy."""
     try:
-        record = (root / path.split("/kod/")[0] / "deploy-exception.yaml").read_text(encoding="utf-8")
+        return etap2.nothing_installed((root / etap2.unit_of(path) / "deploy-exception.yaml").read_bytes())
     except OSError:
         return False
-    return bool(re.search(r"^  none: .*\bnothing is installed on a host\b", record.split("\nsmoke:")[0], re.M))
 
 
 def never_installed(f, rel, root=REPO):
