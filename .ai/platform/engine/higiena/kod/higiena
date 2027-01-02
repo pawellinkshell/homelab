@@ -64,6 +64,7 @@ PROJECT = "Dark factory"   # P-HOM-16
 EVERY_DAYS = 7
 EVERY_PRS = 10
 GIVE_UP_DAYS = 3           # a run still not finished after this is abandoned
+START_WAIT = dt.timedelta(hours=1)  # the server may still create a requested run (HOM-772)
 ACTIVE = {"queued", "pending", "running", "waiting", "starting"}
 
 WINDOW = 6                 # duplicate = this many consecutive meaningful lines
@@ -461,9 +462,28 @@ def finish(state, run, now):
     return 0
 
 
+def requested_run(title):
+    """Id of the run a saved start request created, or None (HOM-772). rejestr.start() may append
+    its own tag to the title, so the saved one is a prefix."""
+    try:
+        return next((r["id"] for r in rejestr.runs() if r.get("workflow") == WORKFLOW
+                     and (r.get("title") or "").startswith(title)), None)
+    except rejestr.RejestrError as e:
+        raise RuntimeError("Orca: %s" % e)
+
+
 def cykl(proba=False):
     now = now_local()
     state = load_state()
+    if state.get("tytul") and not state.get("run") and not proba:  # a start without an answer
+        run_id = requested_run(state["tytul"])
+        if run_id:
+            print("higiena: adopted run %s of the last start request" % run_id[:8])
+            state["run"] = run_id
+            save_state(state)
+        elif now - dt.datetime.fromisoformat(state["start"]) < START_WAIT:
+            print("higiena: the last start request has no run yet, waiting")
+            return 0
     if state.get("run"):
         run = find_run(state["run"])
         if run and run.get("status") in ACTIVE:
@@ -493,13 +513,15 @@ def cykl(proba=False):
         save_state({"ostatni": now.isoformat()})
         print("higiena: scan %s: no candidates, no issue" % skan)
         return 0
-    title = "Higiena repo %s" % skan
+    title = "Higiena repo %s%s" % (skan, rejestr.start_tag())
+    state = {"ostatni": state.get("ostatni"), "skan": skan, "sha": sha, "tytul": title, "silnik": "orca",
+             "start": now.isoformat(), "kandydaci": len(cands)}
+    save_state(state)  # before the start: a run made after a lost answer is found by its title
     try:  # HOM-659: the Orca workflow pins its own model (Sonnet)
         run_id = rejestr.start(WORKFLOW, task=task, title=title)
     except rejestr.RejestrError as e:
         raise RuntimeError("Orca: %s" % e)
-    save_state({"ostatni": state.get("ostatni"), "skan": skan, "sha": sha, "run": run_id, "silnik": "orca",
-                "start": now.isoformat(), "kandydaci": len(cands)})
+    save_state({**state, "run": run_id})
     print("higiena: scan %s: %d candidates, started Orca run %s" % (skan, len(cands), run_id))
     return 0
 

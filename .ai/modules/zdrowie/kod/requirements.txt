@@ -1,7 +1,7 @@
 # Health collector image (HOM-278): garminconnect and its whole dependency tree, pinned.
 # Renovate (pip_requirements) proposes updates; the owner merges, then rebuild the image.
-garminconnect==0.3.22
-curl_cffi==0.17.1
+garminconnect==0.3.23
+curl_cffi==0.18.0
 cffi==2.1.1
 pycparser==3.12
 certifi==2026.11.20
@@ -9,4 +9,4 @@ requests==2.34.2
 charset-normalizer==3.5.3
 idna==3.22
 urllib3==2.8.1
-ua-generator==2.1.11
+ua-generator==2.1.12
