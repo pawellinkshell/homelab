@@ -25,6 +25,9 @@ def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the pro
 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# The files other units supply (kod/render.py) lie next to odsiew.py only in the container.
+WIRING = os.path.join(HERE, "..", "..", "..", "domains", "_spiecie", "poczta")
+sys.path.insert(0, WIRING)
 NOW = time.mktime((2026, 11, 11, 12, 0, 0, 0, 0, -1))
 
 
@@ -1832,7 +1835,36 @@ class Attachments(Base):
         self.assertEqual(self.o.skanuj_zalaczniki(self.db, od, zapisz=True), {"bank.pl": 1})
         self.assertEqual(len(self.pliki()), 1)
         self.assertEqual(self.db.execute(
-            "SELECT COUNT(*) FROM zalaczniki WHERE plik = 'w-paperless'").fetchone()[0], 2)
+            "SELECT COUNT(*) FROM zalaczniki WHERE plik = 'w-archiwum'").fetchone()[0], 2)
+
+    def test_old_marker_and_list_move_to_the_new_names(self):   # HOM-2183 A1
+        import hashlib
+        od = NOW - 60 * 86400
+        self.pdf_mail("Sklep <faktury@sklep.pl>", [("Faktura.pdf", b"%PDF-1.4 F")], wiek=30 * 86400)
+        self.pdf_mail("Ubezp <x@ubezp.pl>", [("polisa.pdf", b"%PDF-1.4 P")], wiek=30 * 86400)
+        self.pdf_mail("Bank <x@bank.pl>", [("wyciag.pdf", b"%PDF-1.4 W")], wiek=30 * 86400)
+        # the old state: one PDF marked as archived, one only on the list, one dropped before
+        self.assertEqual(self.o.skanuj_zalaczniki(self.db, od, zapisz=True),
+                         {"sklep.pl": 1, "ubezp.pl": 1, "bank.pl": 1})
+        for plik in self.pliki():
+            os.remove(os.path.join(self.consume, "zalaczniki", plik))   # the archive took them
+        sumy = [hashlib.sha256(d).hexdigest() for d in (b"%PDF-1.4 F", b"%PDF-1.4 P")]
+        self.db.execute("UPDATE zalaczniki SET plik = 'w-dawnym' WHERE sha = ?", sumy[:1])
+        self.db.execute("DELETE FROM zalaczniki WHERE sha = ?", sumy[1:])
+        self.db.commit()
+        stara = os.path.join(self.o.STAN, "zalaczniki-w-dawnym.txt")
+        pisz(stara, "\n".join(sumy) + "\n")
+        db = self.o.baza()
+        self.addCleanup(db.close)
+        self.assertEqual(czytaj(self.o.ZAL_ZNANE_PLIK), czytaj(stara))   # the old list stays for a rollback
+        self.assertEqual(self.o.skanuj_zalaczniki(db, od, zapisz=True), {})
+        self.assertEqual(self.pliki(), [])
+        wiersze = dict(db.execute("SELECT domena, plik FROM zalaczniki").fetchall())
+        self.assertEqual((wiersze["sklep.pl"], wiersze["ubezp.pl"]), ("w-archiwum", "w-archiwum"))
+        self.assertRegex(wiersze["bank.pl"], r"^poczta-bank\.pl-")   # a dropped file keeps its name
+        pisz(self.o.ZAL_ZNANE_PLIK, "nowa\n")
+        self.o.baza().close()
+        self.assertEqual(czytaj(self.o.ZAL_ZNANE_PLIK), "nowa\n")   # a later list is not overwritten
 
     def test_backfill_in_daily_batches(self):
         for i in range(5):
@@ -2138,10 +2170,20 @@ class Deployment(unittest.TestCase):
             self.assertEqual(pliki[plik].get("restart"), ["odsiew"], plik)
             self.assertIn(f"- ./{plik}:/app/{plik}:ro", self.usluga("odsiew"))
 
-    def test_jev_copy_matches_the_source(self):
-        with open(os.path.join(HERE, "jev.py"), "rb") as a, \
-                open(os.path.join(HERE, "..", "..", "..", "platform", "engine", "jev", "kod", "jev.py"), "rb") as b:
-            self.assertEqual(a.read(), b.read(), "run: cp .ai/platform/engine/jev/kod/jev.py .ai/modules/poczta/kod/jev.py")
+    def test_supplied_files_are_installed_and_mounted(self):   # HOM-2183
+        spec = importlib.util.spec_from_file_location("render", os.path.join(HERE, "render.py"))
+        render = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(render)
+        with open(os.path.join(HERE, "manifest.json"), encoding="utf-8") as f:
+            manifest = json.load(f)
+        for plik in render.FILES.values():
+            with self.subTest(plik):
+                # module_contracts.py keeps the generated file equal to its source
+                self.assertTrue(os.path.isfile(os.path.join(WIRING, plik)))
+                self.assertEqual(manifest["wiring_restart"].get(plik), ["odsiew"])
+                self.assertNotIn(plik, [p["src"] for p in manifest["files"]])   # app-deploy refuses a file named twice
+                for usluga in ("odsiew", "sprzatanie"):
+                    self.assertIn(f"- ./{plik}:/app/{plik}:ro", self.usluga(usluga))
 
     def test_claude_koszty_installed_and_mounted(self):
         # HOM-630: installed and mounted wherever odsiew.py is; check_manifests.py keeps the copies equal

@@ -430,7 +430,7 @@ def generate(service, root=ROOT):
     files = manifest.get("files") or []
     out.append("- " + (", ".join(f"`{f['src']}`" + (f" (restart {', '.join(f['restart'])})" if f.get("restart") else "")
                                  for f in files) or "none in manifest"))
-    generated = sorted(f.relative_to(Path(root, wired)).as_posix() for f in Path(root, wired).rglob("*") if f.is_file())
+    generated = folder_files(Path(root, wired))
     if generated:
         out.append(f"- Generated, from `{wired}/`: " + ", ".join(f"`{f}`" for f in generated))
 

@@ -11,6 +11,8 @@ import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# odsiew.py imports jev.py, which another unit supplies (kod/render.py)
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "domains", "_spiecie", "poczta"))
 TERAZ = time.mktime((2026, 11, 10, 12, 0, 0, 0, 0, -1))
 
 

@@ -293,6 +293,7 @@ class Generate(unittest.TestCase):
         write(self.root, d + "docker-compose.override.yml", 'services:\n  web:\n    environment:\n'
               '      NEED_KEY: "${NEED_TOKEN:?missing}"\n    volumes:\n      - "/mnt/crucial/wired/in:/in:rw"\n')
         write(self.root, d + "env.example", "NEED_TOKEN=do-not-print-me\n")
+        write(self.root, d + "__pycache__/x.cpython-313.pyc", "")   # left by a test that imports a supplied .py
         out = sf.generate("foo", self.root)
         self.assertRegex(out, r"- `web`: .*`/mnt/crucial/foo/media` \(ro\).*`/mnt/crucial/wired/in`")
         self.assertRegex(out, r"No nightly copy found for: .*`/mnt/crucial/wired/in`")

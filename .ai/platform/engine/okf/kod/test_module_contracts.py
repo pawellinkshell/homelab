@@ -1048,6 +1048,14 @@ exports: [archive/api]
         self.assertFalse(stale.parent.exists())
         self.assertTrue(Path(d, mc.WIRED, "mail/katalog.json").exists())
 
+    def test_2183_bytecode_of_a_supplied_module_is_not_reported(self):
+        d = self.repo()
+        mc.check(d, write=True)
+        cache = Path(d, mc.WIRED, "mail/__pycache__/x.cpython-313.pyc")
+        cache.parent.mkdir()
+        cache.write_bytes(b"x")
+        self.assertEqual(mc.check(d), [])
+
     RENDER = """import json, sys
 data = json.load(sys.stdin)
 links = "".join(f"{r['unit']} zażółć\\n" for r in data["catalog"]["sections"])
