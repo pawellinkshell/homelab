@@ -895,6 +895,16 @@ class ReuseTest(unittest.TestCase):
         saved = json.loads(Path(et.path_of(SHA)).read_text())
         self.assertEqual(saved["body_sha256"], et.body_hash("Wdrożenie: brak\n"))
 
+    def test_a_corrected_body_clears_only_the_plan_finding(self):
+        """HOM-2335 A2: a run_checks or K1-K3 FAIL stays after the plan of a new body passes."""
+        bad = et.plan("Wdrożenie: brak" + NL, STACK, "B")
+        for other, left in (({}, 0), ({"run_checks": {"ok": False, "exit": 1}}, 1),
+                            ({"k1_k3": {"wymagany": True, "ok": False, "findings": ["x"]}}, 1)):
+            et.write_result(et.podsumuj(result(plan_wdrozenia=bad, plan_key="0" * 64, **other)))
+            self.fake_spawn()
+            res = et.wynik(7, SHA, PLAN, STACK)
+            self.assertEqual((res["ok"], len(res["findings"]), self.spawned), (not left, left, []), other)
+
     def test_changed_policy_or_validator_invalidates_the_saved_plan(self):
         """HOM-1143: the same body with another policy (or validator source) is not a cache hit."""
         et.write_result(result())
