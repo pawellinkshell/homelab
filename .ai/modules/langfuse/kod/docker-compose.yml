@@ -59,7 +59,7 @@ services:
     security_opt: [no-new-privileges:true]
 
   clickhouse:
-    image: clickhouse/clickhouse-server:26.12.4.14@sha256:688aeb9c9b5dac5d032a058a9f523cf71ecc2029e02ec029644fd472c477d977
+    image: clickhouse/clickhouse-server:26.12.12.6@sha256:95ef599cb1e06fafe62a40e8f409e466b701b4cc65d141cbb4d5ade22e57b73b
     container_name: langfuse-clickhouse
     restart: unless-stopped
     user: "101:101"

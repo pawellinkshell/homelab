@@ -269,7 +269,10 @@ class RepoSync(unittest.TestCase):
                 "claude-code/managed-settings.d/10-wspolne.json"),
                (".ai/platform/engine/orca/kod/claude-managed-settings.json", "claude-code/managed-settings.json"),
                (".ai/platform/engine/orca/kod/codex-requirements.toml", "codex/requirements.toml"),
-               (".ai/platform/engine/orca/kod/codex-managed-config.toml", "codex/managed_config.toml"))
+               (".ai/platform/engine/orca/kod/codex-managed-config.toml", "codex/managed_config.toml"),
+               (".ai/platform/engine/checks/kod/hooks/commit-msg", "homelab-git/hooks/commit-msg"),
+               (".ai/platform/engine/orca/kod/gitconfig-homelab", "homelab-git/config"),
+               (".ai/platform/engine/orca/kod/gitconfig", "gitconfig"))
 
     def installed(self, rel):
         with open(os.path.join(self.etc, rel)) as f:
@@ -297,8 +300,54 @@ class RepoSync(unittest.TestCase):
         r = self.run_sync()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("10-wspolne.json missing", r.stdout)
-        for _, inst in self.MANAGED:
+        for _, inst in self.MANAGED[:-1]:  # gitconfig, the last one, is removed (HOM-790)
             self.assertEqual(self.installed(inst), "kept\n")
+
+    def test_system_gitconfig_turns_the_commit_hook_on_for_homelab_only(self):
+        """HOM-790 A3: the files the sync installs, in a temp etc, with real commits."""
+        checks = os.path.join(HERE, "..", "..", "checks", "kod")
+        os.makedirs(os.path.join(self.etc, "homelab-git", "hooks"))
+        shutil.copy(os.path.join(HERE, "gitconfig"), self.etc)
+        shutil.copy(os.path.join(checks, "hooks", "commit-msg"), os.path.join(self.etc, "homelab-git", "hooks"))
+        with open(os.path.join(HERE, "gitconfig-homelab")) as f:
+            text = f.read()
+        self.assertIn("hooksPath = /etc/homelab-git/hooks\n", text)
+        with open(os.path.join(self.etc, "homelab-git", "config"), "w") as f:
+            f.write(text.replace("= /etc/", "= %s/" % self.etc))
+        env = {k: v for k, v in self.env.items() if k != "GIT_CONFIG_NOSYSTEM"}
+        env["GIT_CONFIG_SYSTEM"] = os.path.join(self.etc, "gitconfig")
+        url = "https://github.com/pawellinkshell/homelab"
+        for name, remote, bad_passes in (("git", url + ".git", False), ("bare", url, False),
+                                         ("other", "https://github.com/x/homelab.git", True)):
+            with self.subTest(name):
+                repo = os.path.join(self.root, "repo-" + name)
+                shutil.copytree(checks, os.path.join(repo, ".ai/platform/engine/checks/kod"),
+                                ignore=shutil.ignore_patterns("__pycache__"))
+                self.git(repo, "init", "-q")
+                self.git(repo, "remote", "add", "origin", remote)
+                commit = lambda msg: subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", msg], cwd=repo,
+                                                    capture_output=True, text=True, env=env, timeout=60)
+                bad = commit("bez typu")
+                self.assertEqual(bad.returncode == 0, bad_passes, bad.stderr)
+                good = commit("feat: hook on (HOM-790)")
+                self.assertEqual(good.returncode, 0, good.stderr)
+        # an old branch has no hook folder and no checker: the hook still runs and refuses, never skipped
+        old = os.path.join(self.root, "repo-old")
+        self.git(self.root, "init", "-q", old)
+        self.git(old, "remote", "add", "origin", url + ".git")
+        r = subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "feat: old branch (HOM-790)"], cwd=old,
+                           capture_output=True, text=True, env=env, timeout=60)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("check_forma.py", r.stderr)
+
+    def test_revert_removes_gitconfig_left_by_an_earlier_sync(self):
+        """HOM-790: origin/main of this clone has no gitconfig, like main after a revert."""
+        os.makedirs(self.etc)
+        with open(os.path.join(self.etc, "gitconfig"), "w") as f:
+            f.write("[core]\n")
+        r = self.run_sync()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.etc, "gitconfig")), r.stdout)
 
 
 if __name__ == "__main__":

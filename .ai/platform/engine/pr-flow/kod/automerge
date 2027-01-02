@@ -657,6 +657,15 @@ def api_transient(error):
         sys.path.pop()
 
 
+def stop_if_transient(number, error):
+    """Exit 2 with the text of gh on a passing API error, which merge-guard retries (HOM-2277,
+    HOM-2284); any other error returns and the caller refuses."""
+    if api_transient(error):
+        print("automerge: " + error, file=sys.stderr)
+        log({"pr": number, "result": "error", "error": error})
+        sys.exit(2)
+
+
 def base_agents(pr):
     """Agent names at the PR base: the folders under the roots of recenzja-b AGENT_DIRS (GitHub
     contents API). A missing root lists nothing; None, so a refusal, on any other failure and
@@ -672,11 +681,7 @@ def base_agents(pr):
             if r.returncode:
                 if "(HTTP 404)" in r.stderr:
                     continue
-                error = "gh api contents/%s: %s" % (d.split("/{}")[0], r.stderr.strip())
-                if api_transient(error):
-                    print("automerge: " + error, file=sys.stderr)
-                    log({"pr": pr["number"], "result": "error", "error": error})
-                    sys.exit(2)
+                stop_if_transient(pr["number"], "gh api contents/%s: %s" % (d.split("/{}")[0], r.stderr.strip()))
                 return None
             found = True
             names += [e["name"] for e in json.loads(r.stdout) if e.get("type") == "dir"]
@@ -1002,7 +1007,8 @@ def review_runs():
 
 def fetcher(pr):
     """Text of a repo file at the PR base or head commit or on main; None when unreadable.
-    `strict`: None only for a missing file (404), any other failure raises OSError (HOM-1110)."""
+    `strict`: None only for a missing file (404); a passing API error ends the script with exit 2
+    (HOM-2284), any other failure raises OSError (HOM-1110)."""
     refs = {"base": pr.get("baseRefOid"), "head": pr.get("headRefOid"), "main": "main"}
 
     def fetch(path, side, strict=False):
@@ -1013,6 +1019,7 @@ def fetcher(pr):
         r = call([GH, "api", "-H", "Accept: application/vnd.github.raw",
                   "repos/{owner}/{repo}/contents/%s?ref=%s" % (urllib.parse.quote(path), refs[side])])
         if r.returncode and strict and "(HTTP 404)" not in r.stderr:
+            stop_if_transient(pr["number"], "gh api contents/%s: %s" % (path, r.stderr.strip()))
             raise OSError(r.stderr.strip()[:150])
         return None if r.returncode else r.stdout
     return fetch
