@@ -131,7 +131,8 @@ PASS_LATE = 1800                  # s after the expected start; a pass may read 
 PASS_RUNNING = "właśnie trwa albo zaraz się zacznie"   # the same words in countdown.js
 BALANCE_MAX_AGE = 3600            # HOM-2103: s; the group summary is written about every 10 minutes
 RECONCILIATION_HOUR = 6           # local time: after the bank pull (05:30), before the phone report (07:00)
-RECONCILIATION_MAX_AGE = 36 * 3600   # s; the same limit in odsiew.py of poczta
+RECONCILIATION_MAX_AGE = 36 * 3600   # s; also sent as max_age of the report section
+SECTION_FILE = "raport/uzgodnienie.json"   # under STAN; a folder of its own, because the whole folder is offered
 TEST_ZDJECIE = "test-paragony-0000000000000000.png"
 NOTATKA_MAX = 5000
 TIMEOUT = 30
@@ -1787,6 +1788,20 @@ def load_reconciliation():
         return {}
 
 
+def write_section(r):
+    """The last reconciliation as a section of a daily report: the offer `uzgodnienie` in module.yaml.
+    Without any result only the folder is made. A failure is only logged: the section then ages."""
+    try:
+        path = os.path.join(STAN, SECTION_FILE)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if r:
+            zapisz_plik(path, json.dumps({
+                "schema": 1, "ts": r["ts"], "max_age": RECONCILIATION_MAX_AGE, "footer": r["report"],
+                "stale": "🔁 Paragony: brak świeżego uzgodnienia"}, ensure_ascii=False).encode())
+    except (OSError, KeyError, TypeError) as e:
+        log(f"sekcja raportu: {type(e).__name__}")
+
+
 def reconciliation_due(now=None):
     """No successful run since the last RECONCILIATION_HOUR."""
     now = now or datetime.datetime.now()
@@ -2395,6 +2410,7 @@ def main(argv):
         return 0
     if co == "serwer":
         os.makedirs(STAN, exist_ok=True)
+        write_section(load_reconciliation())   # the reconciliation itself runs once a day
         baza().close()
         threading.Thread(target=tlo, daemon=True).start()
         log(f"strona na :{PORT}{PREFIX}/")

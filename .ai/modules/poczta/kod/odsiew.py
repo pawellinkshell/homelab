@@ -14,7 +14,7 @@ Layers:
      domain) and subject or body exceptions -> szum, paragon or praca (job offers, HOM-169;
      final, no Jev), or a group (ludzie, rachunki, urzedy, podroze) that Jev still checks
      like "wazne".
-  2. Jev (decision model, .ai/platform/engine/jev/kod/jev.py) answers six questions per mail, twice, with
+  2. Jev (decision model, jev.py) answers six questions per mail, twice, with
      the category options in reversed order. Different categories -> label "niepewne".
 Labels: do-zrobienia, wazne, informacja, szum, podejrzane, niepewne, alert (automatic account
 or security notice, one-time code: counted in the report, not listed), okazja (money without
@@ -80,13 +80,13 @@ import urllib.request
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# jev.py next to this file is a copy of .ai/platform/engine/jev/kod/jev.py (a test keeps the two equal), so
-# the stack installs from .ai/modules/poczta/kod alone (manifest.json).
+# jev.py next to this file is a copy of the engine unit's jev.py (a test keeps the two equal), so
+# the stack installs from this folder alone (manifest.json).
 sys.path.insert(1, HERE)
 import jev  # noqa: E402
 import wyjazdy  # noqa: E402  (city break proposals in the weekly summary, HOM-172)
 import loty  # noqa: E402  (city break fares from Travelpayouts, HOM-282)
-# claude_koszty.py: cost log (HOM-630), a byte copy kept equal by COPIES in check_manifests.py.
+# claude_koszty.py: cost log (HOM-630), a byte copy kept equal by a repo check (COPIES).
 from claude_koszty import known_cost, zapisz_uzycie  # noqa: E402
 
 ACCOUNTS = ("wp", "gmail", "gmail2", "gmail3", "outlook", "hotmail")
@@ -211,7 +211,7 @@ OKAZJA_Q = ("Does this email tell the recipient about money or a saving they get
             "subscription.")
 
 
-def pytania(kolejnosc):
+def zestaw_pytan(kolejnosc):
     return {
         "kategoria": {"type": "choice", "instructions": KAT_Q,
                       "criteria": {k: KATEGORIE[k] for k in kolejnosc}},
@@ -587,7 +587,7 @@ def zapytaj(mail, decide=None):
     decide = decide or jev.decide
     state = {"from": mail["od"], "subject": mail["temat"], "bulk_headers": mail["masowa"],
              "body": mail["tresc"]}
-    return [decide(pytania(order), state, retries=1)["answers"]
+    return [decide(zestaw_pytan(order), state, retries=1)["answers"]
             for order in (list(KATEGORIE), list(reversed(KATEGORIE)))]
 
 
@@ -783,61 +783,66 @@ def _xn(tekst, n):
     return f"{tekst} ×{n}" if n > 1 else tekst
 
 
-# Deadlines from documents (HOM-163): the Paperless `terminy` container writes ready report lines
-# to its state file; it is mounted here read-only. No file or an old one: the report has no section.
-TERMINY_PLIK = os.environ.get("ODSIEW_TERMINY_PLIK", "/terminy-stan/terminy.json")
-TERMINY_MAX_WIEK = 26 * 3600   # s; older state (service down for a day) is not shown as current
+# Report sections of other modules (HOM-2144). Each writes one JSON file with ready texts; the wiring says which
+# ones and in which order (katalog.json, delivered with the stack), so nothing here knows what a section is about.
+# Fields, all optional but `ts` (time of the data) and `max_age` (s):
+#   title, count   heading and number on the full page        lines, headers  first in the report, a list on the page
+#   footer         one line at the end of the report          alert           words before `count` in the title
+#   stale          the footer line when the data is too old   items, hint     folded list on the page, note below it
+# No file, a broken or an old one: the section is left out. The files are input from outside: texts are cut,
+# lists are limited and only links of the expected shape are kept.
+KATALOG_PLIK = os.environ.get("ODSIEW_KATALOG", os.path.join(HERE, "katalog.json"))
+SEKCJE_POTRZEBA = "sekcje-raportu"   # the need in module.yaml, the key in katalog.json
+SEKCJA_URL = re.compile(r"https?://[\w.:-]+/[\w/.-]*")   # fullmatch
 
 
-def terminy(now):
-    """(report lines, number of overdue documents) from the deadlines state file."""
-    s = wczytaj_json(TERMINY_PLIK) or {}
+def _linia(x):
+    return " ".join(x.split())[:200] if isinstance(x, str) else ""
+
+
+def _lista(x, n):
+    return x[:n] if isinstance(x, list) else []
+
+
+def _sekcja(s, now):
+    """One checked section for the reports, or None when there is nothing to show."""
     try:
-        swiezy = now - float(s.get("ts") or 0) <= TERMINY_MAX_WIEK
-    except (TypeError, ValueError):
-        swiezy = False
-    linie = s.get("raport")
-    if not swiezy or not isinstance(linie, list):
-        return [], 0
-    po = s.get("po_terminie")
-    return [str(x)[:200] for x in linie[:20]], len(po) if isinstance(po, list) else 0
+        wiek_ok = now - float(s["ts"]) <= float(s["max_age"])
+    except (KeyError, TypeError, ValueError):
+        wiek_ok = False
+    if not wiek_ok:
+        s = {"footer": s.get("stale")}
+    pozycje = [{"tekst": str(p.get("text") or "")[:200],
+                "linki": [{"nazwa": _linia(x.get("name"))[:40], "url": x["url"]}
+                          for x in _lista(p.get("links"), 6) if isinstance(x, dict)
+                          and isinstance(x.get("url"), str) and SEKCJA_URL.fullmatch(x["url"])]}
+               for p in _lista(s.get("items"), 200) if isinstance(p, dict)]
+    linie = [str(x)[:200] for x in _lista(s.get("lines"), 20)]
+    n = s.get("count") if type(s.get("count")) is int else 0
+    out = {"tytul": _linia(s.get("title")), "linie": linie,
+           "naglowki": [str(x)[:200] for x in _lista(s.get("headers"), 20)], "liczba": max(n, len(pozycje)),
+           "alarm": _linia(s.get("alert")), "stopka": _linia(s.get("footer")), "pozycje": pozycje,
+           "wskazowka": _linia(s.get("hint"))}
+    return out if linie or pozycje or out["stopka"] else None
 
 
-# Mail documents for Firefly waiting for a manual decision (HOM-217): the Firefly `dokumenty`
-# container keeps the list in its state file (/opt/firefly/stan, mounted here read-only). The
-# daily report shows the count, the full page the list. No file or an old one: nothing is shown.
-DOKUMENTY_FF_PLIK = os.environ.get("ODSIEW_DOKUMENTY_FF_PLIK", "/finanse-stan/dokumenty.json")
-DOKUMENTY_FF_MAX_WIEK = 26 * 3600   # s; the container runs every 30 min
-DOKUMENTY_FF_URL = re.compile(r"https?://[\w.:-]+/[\w/.-]*")   # fullmatch
-
-
-def dokumenty_ff(now):
-    """{"liczba", "pozycje": [{"tekst", "dokument", "kandydaci"}]} or None (no or old state).
-    Only links of the expected shape are kept; texts are cut."""
-    s = wczytaj_json(DOKUMENTY_FF_PLIK)
-    if not isinstance(s, dict):
-        return None
-    try:
-        if now - float(s.get("ts") or 0) > DOKUMENTY_FF_MAX_WIEK:
-            return None
-    except (TypeError, ValueError):
-        return None
-    lista = s.get("do_decyzji")
-    if not isinstance(lista, list):
-        return None
-    url = lambda u: u if isinstance(u, str) and DOKUMENTY_FF_URL.fullmatch(u) else None  # noqa: E731
-    pozycje = []
-    for x in lista[:200]:
-        if not isinstance(x, dict):
+def sekcje_modulow(now):
+    """Sections of other modules in the order of the wiring; [] without the catalogue."""
+    katalog = wczytaj_json(KATALOG_PLIK)
+    wpisy = katalog.get(SEKCJE_POTRZEBA) if isinstance(katalog, dict) else None
+    out = []
+    for w in _lista(wpisy, 50):
+        plik = w.get("path") if isinstance(w, dict) else None
+        if not isinstance(plik, str) or not os.path.exists(plik):   # not written yet
             continue
-        kand = x.get("kandydaci") if isinstance(x.get("kandydaci"), list) else []
-        pozycje.append({"tekst": " ".join(str(x.get(k) or "") for k in ("data", "zrodlo", "kwota"))[:80]
-                        + f": {str(x.get('powod') or '')[:80]}",
-                        "dokument": url(x.get("dokument")),
-                        "kandydaci": [u for u in map(url, kand[:5]) if u]})
-    n = (s.get("liczby") or {}).get("do-decyzji") if isinstance(s.get("liczby"), dict) else None
-    return {"liczba": n if isinstance(n, int) and n >= len(pozycje) else len(pozycje),
-            "pozycje": pozycje}
+        s = wczytaj_json(plik)
+        if not isinstance(s, dict):
+            print(f"sekcja raportu {plik}: nieczytelna", flush=True)
+            continue
+        sekcja = _sekcja(s, now)
+        if sekcja:
+            out.append(sekcja)
+    return out
 
 
 IKONY = {"do-zrobienia": "🔴", "wazne": "🟠", "podejrzane": "⚠️", "ludzie": "✉️", "rachunki": "💳",
@@ -872,25 +877,6 @@ def niepewne_srednio(db, od_ts):
     return n / 7
 
 
-# Nightly reconciliation of receipts with Spliit and Firefly (HOM-1233): the Firefly `paragony`
-# container writes a ready line, without amounts. No file (not deployed there yet): nothing is shown.
-RECONCILIATION_FILE = os.environ.get("ODSIEW_RECONCILIATION_FILE", "/finanse-stan/paragony/reconciliation.json")
-RECONCILIATION_MAX_AGE = 36 * 3600   # s; the same limit in paragony.py of firefly
-
-
-def reconciliation_line(now):
-    """One footer line, or None without the file. An old or broken file says that there is no fresh result."""
-    if not os.path.exists(RECONCILIATION_FILE):
-        return None
-    try:
-        s = wczytaj_json(RECONCILIATION_FILE)
-        if now - float(s["ts"]) <= RECONCILIATION_MAX_AGE:
-            return " ".join(str(s["report"]).split())[:200]
-    except (TypeError, ValueError, KeyError):
-        pass
-    return "🔁 Paragony: brak świeżego uzgodnienia"
-
-
 def raport(db, now=None, od_ts=None, probka=None):
     """Report for mail labelled after od_ts (default: the last 24 h).
     Returns {"title", "message", "liczby"}; text is Polish, for the owner's phone.
@@ -911,8 +897,12 @@ def raport(db, now=None, od_ts=None, probka=None):
                       (od_ts, now)).fetchall()
     grupy = {e: [r for r in rows if r["etykieta"] == e] for e in ETYKIETY}
     liczby = {e: len(v) for e, v in grupy.items()}
-    lines, po_terminie = terminy(now)   # first: the cut below drops lines from the end
-    naglowki = {x for x in lines if x.startswith(("⏰", "📅"))}
+    moduly = sekcje_modulow(now)
+    lines = []   # sections of other modules first: the cut below drops lines from the end
+    for m in moduly:
+        if m["linie"]:
+            lines += ([""] if lines else []) + m["linie"]
+    naglowki = {x for m in moduly for x in m["naglowki"]}
 
     grupy["porzucone"] = porzucone(rows)
     liczby["porzucone"] = len(grupy["porzucone"])
@@ -957,19 +947,12 @@ def raport(db, now=None, od_ts=None, probka=None):
     stopka = [reszta[0].upper() + reszta[1:]] if reszta else []  # the counts always stay
     if probka:
         stopka.append(f"📝 Próbka do oceny: {probka['plik']} ({probka['n']})")
-    dok = dokumenty_ff(now)
-    if dok and dok["liczba"]:
-        stopka.append(f"🧾 Dokumenty z poczty do decyzji w Firefly: {dok['liczba']} "
-                      "(lista w pełnym raporcie)")
-    reconciliation = reconciliation_line(now)
-    if reconciliation:
-        stopka.append(reconciliation)
+    stopka += [m["stopka"] for m in moduly if m["stopka"]]
     if not rows:
         lines += ([""] if lines else []) + ["Brak nowej poczty."]
     head = [_ile(e, liczby[e]) for e in ("do-zrobienia", "wazne", "podejrzane") if liczby[e]]
     title = "Poczta: " + (", ".join(head) if head else "nic ważnego") + " (tryb próbny)"
-    if po_terminie:
-        title += f" · dokumenty po terminie: {po_terminie}"
+    title += "".join(f" · {m['alarm']}: {m['liczba']}" for m in moduly if m["alarm"] and m["liczba"])
     return {"title": title, "message": _przytnij(lines, naglowki, stopka), "liczby": liczby}
 
 
@@ -1054,11 +1037,11 @@ def raport_pelny(db, rap, now, od_ts, probka=None):
     dni = db.execute("""SELECT date(oceniono, 'unixepoch', 'localtime') d, COUNT(*) n FROM maile
                         WHERE etykieta = 'niepewne' AND oceniono > ? GROUP BY d ORDER BY d""",
                      (od14,)).fetchall()
-    terminy_linie, _ = terminy(now)
+    moduly = [{k: m[k] for k in ("tytul", "linie", "liczba", "pozycje", "wskazowka")}
+              for m in sekcje_modulow(now) if m["linie"] or m["pozycje"]]
     czas = lambda t: datetime.datetime.fromtimestamp(t).strftime("%Y-%m-%d %H:%M")  # noqa: E731
     return {"ts": now, "od_ts": od_ts, "okres": f"{czas(od_ts)} – {czas(now)}",
-            "tytul": rap["title"], "terminy": terminy_linie, "dokumenty_firefly": dokumenty_ff(now),
-            "sekcje": sekcje, "niepewne_dni": [[r["d"], r["n"]] for r in dni],
+            "tytul": rap["title"], "moduly": moduly, "sekcje": sekcje, "niepewne_dni": [[r["d"], r["n"]] for r in dni],
             "niepewne_srednio": round(niepewne_srednio(db, od_ts), 1),
             "oceny": oceny_historia()[-8:], "probka": probka,
             "subskrypcje": [{**s, "linia": linia_subskrypcji(s)[2:]}
@@ -1490,11 +1473,11 @@ def pierwszy_skan_subskrypcji(db, now, puls=None):
 
 
 # --- documents for finance (HOM-171) ----------------------------------------------
-# Receipts and bills of known senders go to the Paperless consume folder (subfolder = label,
-# so Paperless tags them "poczta" and the label) and to a queue file that the Firefly stack
-# reads (.ai/modules/firefly/kod/dokumenty.py) to link the transaction. The queue holds no mail text:
-# file name, source, date, amount, kind. This container has no Paperless or Firefly token.
-DOKUMENTY_DIR = os.environ.get("ODSIEW_DOKUMENTY", "/dokumenty")   # = consume/poczta
+# Receipts and bills of known senders go to the drop folder of the document archive (the need
+# `wrzutnia-dokumentow` in module.yaml; subfolder = label, which the archive turns into a tag) and to
+# a queue file for the ledger, which links the transaction. The queue holds no mail text: file name,
+# source, date, amount, kind. This container has no token of either.
+DOKUMENTY_DIR = os.environ.get("ODSIEW_DOKUMENTY", "/dokumenty")   # target of the need
 KOLEJKA_DIR = os.path.join(STAN, "dokumenty")
 DOK_OD = datetime.datetime(2025, 1, 1).timestamp()   # the first scan reads mail since then
 DOK_WERSJA = 2   # raise when sources are added: the archive is scanned again (known ids are skipped)
@@ -1569,7 +1552,7 @@ def _nowe_zrodlo(dok, mail, tekst):
         dok["id"] = f"curve:{m.group(1).strip().lower()}|{czas.group(1) if czas else m.group(2)}|{m.group(3)}"
         dok["kwota"] = float(m.group(3).replace(",", "")) if m.group(4) == "PLN" else None
     if dok["kwota"] == 0:
-        dok["rodzaj"] = None   # nothing paid: in Paperless, nothing to match
+        dok["rodzaj"] = None   # nothing paid: in the archive, nothing to match
     elif dok["kwota"] is None:
         dok["rodzaj"] = None
     return True
@@ -1577,7 +1560,7 @@ def _nowe_zrodlo(dok, mail, tekst):
 
 def dokument(mail):
     """{zrodlo, etykieta, rodzaj, kwota, termin} (and "id" for some sources) for a receipt or bill
-    of a known sender, else None. rodzaj None: the document goes to Paperless, but there is
+    of a known sender, else None. rodzaj None: the document goes to the archive, but there is
     nothing to match it by."""
     for zrodlo, etykieta, adres, temat in _DOKUMENTY:
         if not adres.search(mail["adres"] or ""):
@@ -1613,7 +1596,7 @@ def dokument(mail):
 
 
 def _eml(raw):
-    """The message with its From header first: Paperless picks the parser with libmagic, which
+    """The message with its From header first: the archive picks the parser with libmagic, which
     needs a known mail header near the top to say message/rfc822. Archive mail starting with
     Return-Path passed the check (2026-11-13); this keeps odd header orders safe too."""
     m = re.search(rb"\r?\n\r?\n", raw)
@@ -1643,7 +1626,7 @@ def _pdfy(msg):
 
 
 def _zapisz_plik(path, dane):
-    """Write next to the target and rename: Paperless skips the unsupported .part name and
+    """Write next to the target and rename: the archive skips the unsupported .part name and
     takes the file only when it is complete."""
     if os.path.exists(path):
         return
@@ -1687,7 +1670,7 @@ def zapisz_dokument(db, klucz, ts, mail, path, katalog=None):
 
 
 def zapisz_kolejke(db):
-    """The queue for the Firefly stack: every document that has something to match by."""
+    """The queue for the ledger: every document that has something to match by."""
     rows = db.execute("""SELECT plik, zrodlo, ts, rodzaj, kwota, termin, klucz FROM dokumenty
                          WHERE plik IS NOT NULL AND rodzaj IS NOT NULL ORDER BY ts, plik""").fetchall()
     os.makedirs(KOLEJKA_DIR, exist_ok=True)
@@ -1741,13 +1724,13 @@ def lista_dokumentow(db):
 # --- PDF documents from any company (HOM-108) -------------------------------------
 # Beyond the known finance sources above: a PDF attachment from a company whose file name
 # looks like a document (invoice, policy, statement, certificate, decision, resolution, tax
-# form) goes to consume/poczta/zalaczniki, so Paperless tags it "poczta" + "zalaczniki" and its
+# form) goes to the subfolder zalaczniki of the drop folder; the archive tags it "zalaczniki" and its
 # own content rules set type and area. Measured on the archive 2026-11-19: of 2,065 distinct
 # PDFs most are terms, product sheets, price lists and adverts (Allegro alone sent 600 "terms
 # of returns"), so the file name decides, plus a few senders whose every PDF is a document.
 # Owner decision 2026-11-20: also every PDF from a person (a mailbox provider domain, not own
-# addresses) and train tickets; only obvious noise (ZAL_NIE) stays out. Paperless rules and the
-# Claude step classify; the tag "zalaczniki" lets the owner filter them.
+# addresses) and train tickets; only obvious noise (ZAL_NIE) stays out. The archive's rules and
+# its Claude step classify; the tag "zalaczniki" lets the owner filter them.
 # Forward only from the first enabled pass (meta zalaczniki_od); history by the CLI.
 # Dedup by SHA-256 of the PDF: the same file in two mails or mailboxes goes once.
 ZAL_WLACZONE = os.environ.get("ODSIEW_ZALACZNIKI", "1") != "0"
@@ -1785,8 +1768,8 @@ def zalacznik_pasuje(domena, nazwa, osoba=False):
 
 # Zip attachments (HOM-557). Only unencrypted archives, only *.pdf members, each judged by its
 # own file name; the limits guard against zip bombs. Member names are never used as paths (the
-# file is named by its hash). A PDF with /Encrypt goes too: Paperless's workflow "PDF: zdejmij
-# hasło" (HOM-110) unlocks it with the owner's password list (Ikano's contracts, owner 2026-12-21).
+# file is named by its hash). A PDF with /Encrypt goes too: the archive (HOM-110)
+# unlocks it with the owner's password list (Ikano's contracts, owner 2026-12-21).
 ZIP_MAX_PLIKOW = 30
 ZIP_MAX_RAZEM = 2 * DOK_MAX
 
@@ -1848,9 +1831,10 @@ def zalaczniki_wlaczone():
     return ZAL_WLACZONE and dokumenty_wlaczone()
 
 
-# Checksums of the documents already in Paperless (its `checksum` field, one per line: SHA-256
-# in Paperless 2.x, MD5 in older ones), dumped before the archive backfill: such a PDF is
-# remembered as present, not dropped again.
+# Checksums of the documents already in the archive (one per line: SHA-256, MD5 from
+# its older versions), dumped before the archive backfill: such a PDF is
+# remembered as present, not dropped again. The file name and the marker `w-paperless` in the table
+# are stored on the host, so they stay as they are.
 ZAL_ZNANE_PLIK = os.path.join(STAN, "zalaczniki-w-paperless.txt")
 _znane_cache = {"klucz": None, "md5": frozenset()}
 
@@ -1889,7 +1873,7 @@ def zapisz_zalaczniki(db, ts, mail, path, katalog=None, zapisz=True, proba=None,
         if (proba is not None and sha in proba) or \
                 db.execute("SELECT 1 FROM zalaczniki WHERE sha = ?", (sha,)).fetchone():
             continue
-        if sha in znane or hashlib.md5(dane).hexdigest() in znane:   # already in Paperless  # noqa: S324
+        if sha in znane or hashlib.md5(dane).hexdigest() in znane:   # already in the archive  # noqa: S324
             if zapisz:
                 db.execute("INSERT INTO zalaczniki (sha, msgid, ts, plik, domena) VALUES (?, ?, ?, ?, ?)",
                            (sha, (mail.get("msgid") or "")[:300], ts, "w-paperless", domena))
@@ -1949,7 +1933,7 @@ def skanuj_zalaczniki(db, od_ts, zapisz=False, puls=None, limit=None, bledy=None
     return licz
 
 
-# The archive backfill goes in daily batches (owner 2026-11-20): Paperless's Claude step has a
+# The archive backfill goes in daily batches (owner 2026-11-20): the archive's Claude step has a
 # daily limit and a backlog, so a few hundred PDFs at once would flood it. The CLI sets meta
 # zalaczniki_historia {"od", "dziennie"}; the loop drops one batch per day, oldest mail first,
 # and marks it finished ("koniec") after the first batch smaller than the limit that had no
@@ -2167,7 +2151,7 @@ def _linear_zapytanie(token, query, variables, post=None):
 def do_linear(tekst, zadanie=None, post=None, klucz=None):
     """Comment on the standing issue. None on success, else the reason.
 
-    With `klucz` (HOM-548, the marker of `.ai/platform/engine/pr-flow/kod/linear comment --key`) the comment is
+    With `klucz` (HOM-548, the marker of `linear comment --key` in the repo) the comment is
     written only if the issue has none with that marker yet: a retry after a network error (up
     to PRZEGLAD_PROBY a week) does not post a second comment. Unreadable comments = no write."""
     try:
@@ -2633,7 +2617,7 @@ def main(argv):
         if h:
             print(f"historia: {h}")
         jest = db.execute("SELECT COUNT(*) FROM zalaczniki WHERE plik = 'w-paperless'").fetchone()[0]
-        print(f"już w Paperlessie (pominięte): {jest}, sumy z Paperlessa: {len(zalaczniki_znane())}")
+        print(f"już w archiwum dokumentów (pominięte): {jest}, sumy z archiwum: {len(zalaczniki_znane())}")
         for r in db.execute("""SELECT domena, COUNT(*) AS n, MAX(ts) AS ostatni FROM zalaczniki
                                WHERE plik != 'w-paperless' GROUP BY domena ORDER BY n DESC"""):
             print(f"{r['n']:5}  {r['domena']}  ostatni {datetime.date.fromtimestamp(r['ostatni'])}")

@@ -61,7 +61,8 @@ class Committed(unittest.TestCase):
         files = json.loads((HERE / "manifest.json").read_text(encoding="utf-8"))["files"]
         names = {f"ct103-{j}.timer" for j in TIMERS}
         self.assertEqual({n: f for f in files if (n := f["src"]).endswith(".timer")},
-                         {n: {"src": n, "dest": f"/etc/systemd/system/{n}", "mode": "0644", "enable": [n]} for n in names})
+                         {n: {"src": n, "dest": f"/etc/systemd/system/{n}", "mode": "0644",
+                              "enable": [n], "restart": [n]} for n in names})
         self.assertEqual(sorted(u for f in files for u in f.get("enable", [])), sorted(names))
 
     def test_files_are_what_the_offers_give(self):

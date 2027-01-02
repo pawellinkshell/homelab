@@ -454,6 +454,18 @@ class Krok(unittest.TestCase):
         t.krok(self.now + 1200, api)
         self.assertNotIn("error", self.published())
 
+    def test_report_section(self):   # HOM-2144: the offer `raport-terminy`, read by the daily report
+        t.krok(self.now, FakeApi([doc(1, FAKTURA)]))
+        with open(os.path.join(self.tmp.name, "raport", "terminy.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f), t.report_section(self._stan()))
+        self.assertEqual(os.listdir(os.path.join(self.tmp.name, "raport")), ["terminy.json"])
+        lines = ["⏰ Dokumenty po terminie (1)", "• 01.11 (11 dni po terminie) — odnowić — Polisa OC", "",
+                 "📅 Terminy z dokumentów, 30 dni (1)", "• 20.11 (za 8 dni) — opłacić 99,00 zł — Faktura"]
+        self.assertEqual(t.report_section({"ts": 5, "po_terminie": [{"id": 2}], "raport": lines}), {
+            "schema": 1, "ts": 5, "max_age": 26 * 3600, "title": "Terminy z dokumentów", "lines": lines,
+            "headers": [lines[0], lines[3]], "count": 1, "alert": "dokumenty po terminie"})
+        self.assertEqual(t.report_section({})["ts"], 0)
+
     def test_a_publishing_error_does_not_stop_the_pass(self):
         t.PUB_DIR = os.path.join(self.tmp.name, "missing")
         with mock.patch("builtins.print") as out:

@@ -51,7 +51,8 @@ def sync(here, rows, write):
     timers = render(rows)
     manifest = json.loads((here / "manifest.json").read_text(encoding="utf-8"))
     manifest["files"] = [f for f in manifest["files"] if not f["src"].endswith(".timer")] + [
-        {"src": n, "dest": f"/etc/systemd/system/{n}", "mode": "0644", "enable": [n]} for n in timers]
+        {"src": n, "dest": f"/etc/systemd/system/{n}", "mode": "0644",
+         "enable": [n], "restart": [n]} for n in timers]  # restart: an enabled timer keeps its old date (HOM-2330)
     want = {**timers, "manifest.json": json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"}
     gone = {p.name for p in here.glob("*.timer")} - set(timers)
     stale = sorted(gone | {n for n, text in want.items()

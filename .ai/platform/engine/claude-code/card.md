@@ -4,13 +4,14 @@ description: CT 103 `claude` (192.168.51.15): Claude Code Remote Control session
 domain: agent-factory
 code_refs: [.ai/platform/engine/claude-code/kod/**, .ai/platform/engine/claude-code/agent/events.yaml, .ai/platform/engine/claude-code/agent/invariants.yaml, .ai/platform/engine/claude-code/agent/agent.yaml]
 docs: [.ai/platform/engine/claude-code/kod/README.md, .ai/platform/standards/handoff/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-25T18:02:27Z}
+generated: {by: claude-code/homelab, at: 2027-01-02T01:31:03Z}
 stale_after: "2027-03-04"
 ---
 # CT 103 `claude` (agent host, engine part claude-code)
 Part of [engine](../card.md). Infra compute card (tier 0): [infra/compute/claude](../../../infra/compute/claude/card.md). Rules: `agent/invariants.yaml`; events: `agent/events.yaml`; agent: `agent/agent.yaml`.
 
 ## Facts
+- The agent also has write scope for every file of `.ai/platform/engine/handoff/kod/`, which has no agent of its own (owner consent 2027-01-02, replaces the one-file exception of HOM-2024). [HOM-2242]
 - Unprivileged Debian 13, 4 cores, 8 GB RAM; static 192.168.51.15 with a matching router reservation; DNS AdGuard.
 - `claude-rc.service`: tmux with `claude remote-control --spawn=same-dir` in `/home/claude/homelab`; `.ai/platform/engine/handoff/kod/handoff` starts background sessions there.
 - Laptop gate (HOM-757): an `authorized_keys` line of user `claude` with `restrict`, `from="192.168.51.28"` and forced command `.ai/platform/engine/claude-code/kod/laptop-brama` (run from `/home/claude/homelab`, so a stale checkout runs old scripts) lets the laptop start only the commands in `zdalne.json`; owner installs and removes it.

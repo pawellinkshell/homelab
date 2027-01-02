@@ -51,7 +51,7 @@ python3 .ai/platform/engine/okf/kod/module_contracts.py --write
 python3 .ai/infra/compute/claude/kod/zadania.py --write
 ```
 
-Zmiana polecenia działa po scaleniu, nowy albo zmieniony harmonogram po `ssh pve-op deploy claude`. Wdrożenie nie usuwa z hosta timera skreślonego zadania: trzeba go wyłączyć i skasować jako root. Dawne polecenia `install-cron` usunięto (HOM-467). Harmonogram `vzdump` sprawdza `python3 .ai/platform/services/audit/kod/vzdump.py` (HOM-468).
+Zmiana polecenia działa po scaleniu, nowy albo zmieniony harmonogram po `ssh pve-op deploy claude`: wpis w manifeście ma też `restart`, bo bez niego włączony timer trzyma poprzedni termin (HOM-2330). `pve-op` restartuje tylko timery, których plik się zmienił. Wdrożenie nie usuwa z hosta timera skreślonego zadania: trzeba go wyłączyć i skasować jako root. Dawne polecenia `install-cron` usunięto (HOM-467). Harmonogram `vzdump` sprawdza `python3 .ai/platform/services/audit/kod/vzdump.py` (HOM-468).
 
 `handoff-par` (nadpisanie właściciela: do 4 sesji naraz, limit dzienny 100) jest w `.ai/platform/engine/handoff/kod/handoff-par` (HOM-467). `~/.local/bin/handoff-par` to dowiązanie do pliku w worktree `main-ro`, które zakłada się raz:
 

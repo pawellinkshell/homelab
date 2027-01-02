@@ -127,7 +127,7 @@ Kontener `terminy` (`terminy/terminy.py`, sam Python, bez AI) czyta tekst dokume
 | Przebieg | co 10 min (`TERMINY_CO_ILE`): dokumenty bez terminu, jeszcze nieczytane. Pierwszy przebieg obejmuje całe archiwum. Dokument bez tekstu (OCR albo zdejmowanie hasła w toku) wraca w następnym przebiegu |
 | Zapis | `PATCH /api/documents/<id>/` tylko z polami własnymi; pole z wartością nigdy nie jest zmieniane, dokument z ustawionym terminem jest pomijany |
 | Błąd zapisu | dokument, którego Paperless nie pozwolił zmienić, nie zatrzymuje przebiegu: kafelek „Stan modułów” pokazuje „Zapis: błąd”, linia „Terminy” na stronie Start ⚠️, a dokument wraca w następnym przebiegu |
-| Stan | `/opt/paperless/stan/terminy.json` (terminy na 30 dni, po terminie, gotowe wiersze raportu, błąd) i `terminy-przetworzone.json` (przeczytane dokumenty i wersja reguł). `terminy.json` czyta spoza modułu tylko `poczta-odsiew` (tylko do odczytu, początek raportu dziennego na iPhone'a) |
+| Stan | `/opt/paperless/stan/terminy.json` (terminy na 30 dni, po terminie, gotowe wiersze raportu, błąd), `terminy-przetworzone.json` (przeczytane dokumenty i wersja reguł) i `raport/terminy.json`: gotowa sekcja dziennego raportu na iPhone'a (oferta `raport-terminy` w `module.yaml`), jedyny z tych plików, który czyta raport poczty |
 | Publikacja | po każdym przebiegu `terminy` zapisuje atomowo `/opt/pub/paperless/summary.json` ([HOM-1994](https://linear.app/pawel-linkshell-homelab/issue/HOM-1994)): liczba dokumentów w archiwum, po terminie i na 30 dni, najbliższa data, stan zapisu, nazwy kroków z błędem i liczniki paragonów. Bez tytułów, nadawców, kwot, akcji, numerów i treści błędów. Nieudany przebieg zostawia poprzednią datę danych i dopisuje błąd, wtedy kafelek nie pokazuje liczb. Czyta to `metryki-stan`: wiersz „Dokumenty” kafelka „Stan modułów”, linia „Terminy” na stronie Start i czujniki Home Assistanta. Wzór pliku: [`summary.sample.json`](summary.sample.json) |
 | Alarm | termin minął, a „Załatwione” nie jest zaznaczone: ⚠️ w linii „Terminy” i w stanie ogólnym na stronie Start, liczba na kafelku „Stan modułów”, „dokumenty po terminie: N” w tytule raportu |
 
@@ -185,7 +185,7 @@ Reguły przy każdym przebiegu oznaczają tagiem **`do-claude`** dokument, w kt�
 
 ```bash
 cd /opt/paperless
-# obraz z Claude Code: po zmianie Dockerfile buduje go `ssh pve-op app-deploy paperless` (HOM-417);
+# obraz z Claude Code: po zmianie Dockerfile buduje go wdrożenie `python3 .ai/platform/services/smoke/kod/wdroz.py paperless` (HOM-417);
 # ręcznie tylko przy pierwszym uruchomieniu albo poza wdrożeniem:
 docker compose build --pull terminy && docker compose up -d terminy
 # token subskrypcji (właściciel): `claude setup-token` na komputerze z przeglądarką, wartość do Hasła
@@ -357,11 +357,11 @@ iPhone w domu ma Tailscale wyłączony (On Demand), więc w domu używaj adresu 
 
 ## Wdrożenie (CT 101)
 
-Zmiany plików z repo wdraża `pve-op` według `manifest.json` (HOM-130):
+Zmiany plików z repo wdraża `pve-op` według `manifest.json` (HOM-130), zawsze przez `wdroz.py`. Samo `app-deploy` pomija zrzut bazy i test po wdrożeniu:
 
 ```bash
 ssh pve-op app-diff paperless      # co się zmieni
-ssh pve-op app-deploy paperless    # kopiuje pliki z manifestu i restartuje wskazane kontenery
+python3 .ai/platform/services/smoke/kod/wdroz.py paperless    # zrzut bazy przed nowym obrazem Paperlessa, pliki z manifestu, restart wskazanych kontenerów, test
 ```
 
 Po zmianie `terminy/Dockerfile` `app-deploy` sam buduje obraz `terminy` (`docker compose build --pull terminy` przed `up -d`; klucz `build` w manifeście, HOM-417), a `app-rollback` buduje go z poprzedniego pliku. Poza manifestem zostają `.env`, `sekrety/`, `stan/` i katalogi danych.
