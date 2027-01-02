@@ -532,8 +532,9 @@ class OwnerInboxTest(unittest.TestCase):
         _, run = self.outage(2, watched=0)
         self.m._load_pr_pow = lambda: mock.Mock(webhook_url=lambda: ("u", None), send=lambda url, p: "webhook: URLError")
         self.assertEqual(self.run_cli("ensure")[0], 3)
-        self.assertEqual(run.call_count, 0)
+        self.assertEqual(run.call_count, 1)              # a dead webhook does not block the new session
         self.assertEqual(len(self.run_cli("sweep")[1].splitlines()), 2)
+        self.assertIn("more than one NEW line", run.call_args[0][0][-1])   # which then sends one push, not two
 
     def test_watch_leaves_a_heartbeat_even_when_linear_is_down(self):  # HOM-2268 A1
         self.m.sweep = mock.Mock(side_effect=self.m.Fail(3, "down"))
