@@ -222,7 +222,7 @@ Kopie plików sprzed wdrożenia w CT 101 mają sufiks `.bak-hom42`.
 | Lenovo PVE, ASUS PVE/PBS | [`update-report`](https://github.com/pawellinkshell/homelab/tree/main/.ai/infra/updates/update-report/kod) na hoście co godzinę: pakiety apt (z poprawkami bezpieczeństwa), wersje PVE/PBS, potrzeba restartu po nowym jądrze |
 | Systemy CT 101, 102, 103 | `update-report` na `pve`: `apt list --upgradable` w każdym uruchomionym kontenerze |
 | Aplikacje (jeden wiersz na stos w CT 101) | What's Up Docker w stosie Homepage: porównuje tagi działających obrazów z rejestrem |
-| AdGuard Home, Home Assistant OS | Wersja z `update-report` (`pct exec 102`, `qm agent 100`) i najnowsze wydanie z GitHuba |
+| AdGuard Home, Home Assistant OS | Wersja z `update-report` (`pct exec 102`; `vm.100` z `qm agent`, `hoststats` czyta też dawny klucz `homeassistant`) i najnowsze wydanie z GitHuba |
 
 **Pomarańczowy wiersz w kafelku „Aplikacje”** ([HOM-248](https://linear.app/pawel-linkshell-homelab/issue/HOM-248)) ma trzy możliwe przyczyny:
 

@@ -374,7 +374,7 @@ class UnitTest(unittest.TestCase):
         for n in ("automerge", "klasy.json", "test_automerge.py"):
             self.assertIn("/%spr-flow/kod/%s @pawellinkshell" % (e, n), owners)
         # only the package of merge_guard is class B; its units and install files stay the owner's
-        for n in ("merge-guard.service", "merge_guard.py", "README.md"):
+        for n in ("merge_guard.py", "README.md"):
             self.assertIsNone(am.classify(e + "merge-guard/kod/" + n), n)
         for unit in ("handoff", "ledger", "okf", "checks"):  # a symlink in place of the folder
             self.assertIsNone(am.classify(e + unit + "/kod"), unit)
@@ -447,12 +447,13 @@ class UnitTest(unittest.TestCase):
         self.assertEqual(sorted(re.findall(r'"([^"]+)"', apps)), sorted(am.APP_STACKS))
         comps = re.search(r"^\[deploy\].*?^components = \[(.*?)\]", policy, re.M | re.S).group(1)
         comps = set(re.findall(r'"([^"]+)"', comps))
-        # a class C component lives in deploy/ or, when moved, in platform/engine (HOM-1808);
-        # iphone-kopia never had a deploy/ dir, so its C home is its module kod/ (HOM-1980)
-        owner = {c for c in comps
-                 if "C" in (am.classify(p % c) for p in ("deploy/%s/x", ".ai/platform/engine/%s/kod/x",
-                                                         ".ai/modules/%s/kod/x"))}
-        self.assertEqual(sorted(comps - owner), sorted(am.COMPONENTS))
+        self.assertLessEqual(set(am.COMPONENTS), comps)
+        # every other component is the owner's: at least its manifest is class C (HOM-2248)
+        for comp in comps - set(am.COMPONENTS):
+            mans = [m for root in KOD_ROOTS for m in REPO.glob("%s/%s/kod/manifest.json" % (root, comp))]
+            self.assertTrue(mans, comp)
+            for man in mans:
+                self.assertEqual(am.classify(man.relative_to(REPO).as_posix()), "C", man)
         for stack in am.APP_STACKS:
             dirs = (REPO / "deploy" / stack, REPO / ".ai/modules" / stack / "kod",  # kod = moved stack (HOM-1258)
                     REPO / ".ai/infra/compute" / stack / "kod")  # platform stack (HOM-2144)
@@ -463,6 +464,22 @@ class UnitTest(unittest.TestCase):
         for man in mans:
             rel = man.relative_to(REPO).as_posix()
             self.assertIn(am.classify(rel), ("B", "C"), rel)
+
+    def test_root_files_and_their_manifests_are_the_owners(self):
+        """HOM-2248 A1: what pve-op installs as root instead of the owner is merged by the owner."""
+        for home, files in ((".ai/platform/engine/merge-guard", ("merge-guard.service", "merge-guard-ui.service")),
+                            (".ai/infra/compute/docker", ("ct/porty-sso.service",)),
+                            (".ai/infra/compute/krytyczne", ("ct/panel-3000.service", "ct/panel-3001.service")),
+                            (".ai/platform/engine/zapora-agentow", ("103.fw",))):
+            name = home.rsplit("/", 1)[-1]
+            srcs = {f["src"] for f in json.loads((REPO / home / "kod/manifest.json").read_text())["files"]}
+            self.assertLessEqual(set(files), srcs)
+            for f in (*files, "manifest.json"):
+                self.assertEqual(am.classify("%s/kod/%s" % (home, f)), "C", f)
+                # pve-op takes the first root that has the folder: a class B twin must not replace it
+                for root in (*KOD_ROOTS, ".ai/domains"):
+                    self.assertNotIn(am.classify("%s/%s/kod/%s" % (root, name, f)), ("A", "B"), (root, name, f))
+                self.assertNotIn(am.classify("deploy/%s/%s" % (name, f)), ("A", "B"), (name, f))
 
     def test_codeowners_generated_from_klasy(self):
         # one data file (HOM-584): CODEOWNERS must be exactly what automerge generates

@@ -129,16 +129,18 @@ def replay(client, arch, data):
         if not key or not c["body"].startswith(client._PARKED):
             continue
         try:
-            new = client._create(_parked_args(client, c["body"], key[1]))
+            args = _parked_args(client, c["body"], key[1])
+            existed = client._existing_issue(client._key_marker(key[1]))
+            new = client._create(args)  # for an existing issue it only repairs relations and links
+            if not existed:  # before the comment edit: if that fails, the next run finds the issue and skips it
+                data["created"].append(new.split()[0])
+            print(f"{'already there' if existed else 'created'} {new}")
             client.gql("mutation($id: String!, $b: String!) { commentUpdate(id: $id, input: {body: $b}) { success } }",
                        {"id": c["id"], "b": f"Założone jako {new}\n\n{key[0]}"})
         except client.LimitRefusal:
             raise  # the next ones would be refused too; the comments stay for the next run
         except (client.Fail, ValueError, TypeError, AttributeError) as e:
             data["errors"].append(f"parked {key[1]}: {e}")
-            continue
-        data["created"].append(new.split()[0])
-        print(f"created {new}")
 
 
 # ---------- commands ----------

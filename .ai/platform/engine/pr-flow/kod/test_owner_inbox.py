@@ -185,6 +185,31 @@ class OwnerInboxTest(unittest.TestCase):
         p.write_text(GOOD)
         self.assertEqual(self.run_cli("check", str(p)), (0, "ok\n"))
 
+    def test_check_refuses_commands_an_agent_can_run(self):
+        """HOM-2247 A3: pve-op and the agent accounts need no owner; a secret or a login does."""
+        p = Path(self.tmp.name, "draft.md")
+        base = GOOD.replace("scal PR #5. Recenzja PASS, CI zielone (commit abc1234).", "uruchom polecenie.")
+        step = base[base.index("1. Otw"):base.index("\n**Jak")]
+
+        def check(kroki):
+            p.write_text(base.replace(step, kroki))
+            return self.run_cli("check", str(p))
+        block = "1. Uruchom:\n```bash\n%s\n```"
+        for cmd in ("ssh pve-op deploy orca", "ssh -t pve-op self-update", "ssh ct103-orca 'ls'", "ssh ct104-orca",
+                    "pct enter 103\nsu - claude\n~/homelab/x", "pct exec 104 -- su - dev -c 'x'",
+                    "read -rs K\nssh pve-op deploy orca"):
+            with self.subTest(cmd=cmd):
+                rc, out = check(block % cmd)
+                self.assertEqual(rc, 1)
+                self.assertIn("an agent can run", out)
+        self.assertEqual(check("1. Uruchom `ssh pve-op deploy orca`.")[0], 1)
+        for cmd in ("pct enter 103\nsu - claude\nread -rs K", "pct enter 104\nsu - dev\ncodex login --device-auth",
+                    "pct enter 104\nsu - dev\ngh pr create --fill", "pct exec 104 -- python3 /root/x.py",
+                    "pve-op deploy-diff jev", "systemctl restart merge-guard"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(check(block % cmd), (0, "ok\n"))
+        self.assertEqual(check("1. Agent robi wcześniej `ssh pve-op self-update`, kliknij przełącznik."), (0, "ok\n"))
+
     def test_check_refuses_merge_ask_without_passed_eval(self):
         """HOM-788 A7 (HOM-761 B2): the eval of the PR head is checked by the script."""
         p = Path(self.tmp.name, "draft.md")
