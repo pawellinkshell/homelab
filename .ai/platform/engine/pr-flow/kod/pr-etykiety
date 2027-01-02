@@ -24,7 +24,8 @@ as it is):
                         every image rebuilt from a commit with the PR's merge (HOM-1400). The never
                         installed files (HOM-1379, never_installed()) and content-free stack moves
                         (HOM-1578) and files used only in the repo checkout (HOM-2021, HOM-2036, HOM-2048,
-                        REPO_RUN) do not hold the label
+                        REPO_RUN, and units whose deploy-exception.yaml says „nothing is installed on a
+                        host”, HOM-2216) do not hold the label
 
 Usage:
     .ai/platform/engine/pr-flow/kod/pr-etykiety 481 482          # compute and set
@@ -174,17 +175,18 @@ def creation_only(f, rel, root=REPO):
 
 
 # files outside a manifest that run or are read only in the repo checkout, per stack dir (HOM-2021, HOM-2036, HOM-2048)
-# shortcut: listed by name, so a new one keeps the label until added here
+# shortcut: listed by name, so a new one keeps the label until added here; only for units that also have
+# installed files, the rest say so in their deploy-exception.yaml (nothing_installed())
 REPO_RUN = {"claude": ("node-update",),  # `ct103-zadanie@node-update` and the WSL timer (HOM-2117)
             "pr-flow": ("affected-paths", "automerge", "etap2", "etykiety.py", "ewaluacja_pr.py", "klasy.json",
                         "kryteria-dowody", "linear", "macierz", "owner-inbox", "podziel-pr", "pr-etykiety",
                         "pr-review", "pr-utworz", "recenzja-b"),
-            "checks": ("isolation_known.json", "leaf_known.json", "skills_znane.json"),
+            "checks": ("check_skills.py", "isolation_known.json", "leaf_known.json", "skills_znane.json"),
+            "claude-code": ("zdalne.json",),  # read by zdalnie.py and laptop-brama in the checkout (HOM-2216)
             # main-ro in CT 103 (`ct103-zadanie`, or by hand); the laptop and WSL pull their own clone
             # (`langfuse-laptop`). langfuse-czytnik is a hand-installed copy in CT 104 (HOM-2077)
             "langfuse": ("langfuse-cache-raport", "langfuse-dashboard", "langfuse-import", "langfuse-laptop",
                          "langfuse-oceny", "langfuse-zrodla", "langfuse_codex.py"),
-            "ledger": ("emisja.py", "zdarzenia-hostow", "zdarzenie"),
             # dev's clone in CT 104 (fast-forwarded by homelab-repo-sync) or `git show` of the base branch;
             # the claude and codex settings are installed by homelab-repo-sync, so not listed
             "orca": ("automatyzacje", "eval-glowa", "eval-przebieg", "glowa-pr", "pr-opis", "promocja-uwag",
@@ -199,6 +201,16 @@ REPO_RUN_DIRS = {"pr-flow": "dane-testowe/", "tokens": "aag_bench/"}
 
 def repo_run(name, rel):
     return rel in REPO_RUN.get(name, ()) or rel.startswith(REPO_RUN_DIRS.get(name, ()))
+
+
+def nothing_installed(path, root=REPO):
+    """True when `policy.none` in the deploy-exception.yaml of the file's unit says „nothing is installed
+    on a host” (HOM-2216); without a readable record the file may need a copy."""
+    try:
+        record = (root / path.split("/kod/")[0] / "deploy-exception.yaml").read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return bool(re.search(r"^  none: .*\bnothing is installed on a host\b", record.split("\nsmoke:")[0], re.M))
 
 
 def never_installed(f, rel, root=REPO):
@@ -245,7 +257,9 @@ def drift_blind(files, root=REPO, proven=lambda name, services: False):
             services = entry.get("build") or []
             if (services or is_dockerfile(rel)) and not proven(name, services):
                 return True
-        elif present and rel != "manifest.json" and not (compared(f, name, rel) or repo_run(name, rel) or never_installed(f, rel, root)):
+        elif present and rel != "manifest.json" and not (compared(f, name, rel) or repo_run(name, rel)
+                                                             or nothing_installed(f["filename"], root)
+                                                             or never_installed(f, rel, root)):
             # same path inside the stack and no edit: a new name or an edited link may need a copy
             if not (am.stack_move(f) and f.get("changes") == 0
                     and f["previous_filename"] == "deploy/%s/%s" % (name, rel)):
