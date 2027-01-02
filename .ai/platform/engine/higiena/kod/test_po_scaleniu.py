@@ -546,7 +546,7 @@ class PerStack(unittest.TestCase):
         made = self.cykl(self.waiting(901, self.FIREFLY, self.PAPERLESS))
         self.assertEqual([m[:2] for m in made], [("create", "audyt-po-scaleniu:niewdrozony:paperless:901")])
 
-    def test_linear_or_pve_op_silent_keeps_the_pr_queued(self):  # A4
+    def test_linear_silent_keeps_the_pr_queued(self):  # A4
         def silent():
             raise RuntimeError("timeout")
         for source in ("open_deploys", "deployed_stacks"):
