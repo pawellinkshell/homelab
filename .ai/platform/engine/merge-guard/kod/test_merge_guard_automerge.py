@@ -699,6 +699,19 @@ class Parsing(unittest.TestCase):
                                   renowacja_comments(1, "homepage", 0, manual="stos ręczny")], 2, 0)
         self.assertIn("agent wdraża ręcznie", wdrozenie.owner_text(plain))
 
+    def test_hom2281_a2_the_helper_never_reaches_github_or_linear(self):
+        with mock.patch.object(RENOWACJA, "gh") as gh, mock.patch.object(RENOWACJA, "linear") as linear:
+            renowacja_comments(1, "homepage", 0, "ok")
+            self.assertEqual((gh.mock_calls, linear.mock_calls), ([], []))
+            for call in ("gh", "linear"):  # an unstubbed read fails the test, also when it is swallowed
+                def order(stack, call=call):
+                    with contextlib.suppress(Exception):
+                        getattr(RENOWACJA, call)("x")
+                    return 0
+                with self.subTest(call), mock.patch.object(RENOWACJA, "order", order), \
+                        self.assertRaises(AssertionError):
+                    renowacja_comments(1, "homepage", 0, "ok")
+
     def test_other_comments_are_not_results(self):
         for body in ("", "LGTM", "<!-- merge-guard:checklist -->\n**merge-guard**",
                      "✅ `inny`: `homepage` wdrożony"):
