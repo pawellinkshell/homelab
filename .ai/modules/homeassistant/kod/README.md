@@ -757,6 +757,8 @@ Wartości pomiarów zdrowotnych (ciśnienie, waga, tętno, sen, aktywność) nie
 
 Huby lokalne mają certyfikaty z własnym podpisem. Skrypt zapamiętuje skrót certyfikatu przy parowaniu i przed każdym zapytaniem sprawdza, czy to ten sam hub; inny certyfikat = koniec, klucz nie wychodzi.
 
+**Systemy lokalne nie działają z CT 103 od 05.12.2026.** [Zapora agentów](../../../platform/engine/zapora-agentow/kod/README.md) celowo odrzuca z CT 103 połączenia z mostkiem Hue, DIRIGERĄ i robotami iRobot, więc ich parowanie i eksport kończą się błędem `Connection refused`. Systemy w chmurze działają dalej. Roboty ostatni raz odczytano 15.11.2026 ([HOM-2326](https://linear.app/pawel-linkshell-homelab/issue/HOM-2326)). Błąd `No route to host` znaczy co innego: urządzenia nie ma w sieci.
+
 ### Co musisz zrobić (raz na system)
 
 Klucze leżą w CT 103 w `~/.config/homelab/smart-home/` (katalog 700, pliki 600). Polecenia uruchamiasz w CT 103 jako `claude` (`pct enter 103`, potem `su - claude`). Na początek:
@@ -810,14 +812,14 @@ read -rs t && printf %s "$t" > tuya-api-secret && unset t
 chmod 600 tuya-*
 ```
 
-**iRobot (Roomba, Braava)**: robot stoi na stacji i jest w tej samej sieci co CT 103. Uruchom polecenie, a gdy skrypt poprosi, przytrzymaj przycisk HOME na robocie ok. 2 s, aż zagra sygnał. Nazwa to krótka etykieta pliku (małe litery, cyfry, myślniki). Adres IP robota: aplikacja iRobot Home → robot → Ustawienia → Informacje o robocie (albo lista klientów w routerze).
+**iRobot (Roomba, Braava)**: dziś blokuje to zapora (wyżej). Robot stoi na stacji i jest w tej samej sieci co CT 103. Uruchom polecenie, a gdy skrypt poprosi, przytrzymaj przycisk HOME na robocie ok. 2 s, aż zagra sygnał. Nazwa to krótka etykieta pliku (małe litery, cyfry, myślniki). Adres IP robota: aplikacja iRobot Home → robot → Ustawienia → Informacje o robocie (albo lista klientów w routerze).
 
 ```bash
 smart-home-inwentarz roomba-paruj --ip ADRES_ROBOTA --nazwa s9
 smart-home-inwentarz roomba-paruj --ip ADRES_ROBOTA --nazwa braava
 ```
 
-Gdy robot jest w innej sieci Wi-Fi i CT 103 go nie widzi, zapisz go ręcznie (model, SKU i firmware z aplikacji), żeby był w raporcie:
+Gdy CT 103 nie ma dostępu do robota, zapisz go ręcznie (model, SKU i firmware z aplikacji), żeby był w raporcie:
 
 ```bash
 smart-home-inwentarz roomba-dodaj --nazwa s9 --model "Roomba s9+" --sku s955840 --firmware 22.29.10
