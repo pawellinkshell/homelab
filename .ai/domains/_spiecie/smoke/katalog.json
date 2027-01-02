@@ -1,0 +1,173 @@
+{
+ "pages": [
+  {
+   "unit": "modules/filebrowser",
+   "offer": "filebrowser",
+   "url": "http://192.168.51.12:8090",
+   "health": "http://192.168.51.12:8090/"
+  },
+  {
+   "unit": "modules/filebrowser",
+   "offer": "web",
+   "url": "http://192.168.51.12:8090",
+   "tailnet": "pliki"
+  },
+  {
+   "unit": "modules/firefly",
+   "offer": "firefly",
+   "url": "http://192.168.51.12:8100",
+   "health": "http://192.168.51.12:8100/login"
+  },
+  {
+   "unit": "modules/firefly",
+   "offer": "firefly-api",
+   "url": "http://192.168.51.12:8100",
+   "health": "http://192.168.51.12:8100/api/v1/about"
+  },
+  {
+   "unit": "modules/homeassistant",
+   "offer": "homeassistant",
+   "url": "http://192.168.51.11:80",
+   "health": "http://192.168.51.11:80/manifest.json"
+  },
+  {
+   "unit": "modules/homeassistant",
+   "offer": "web",
+   "url": "http://192.168.51.11:80",
+   "tailnet": "ha"
+  },
+  {
+   "unit": "modules/homeassistant",
+   "offer": "websocket",
+   "url": "ws://192.168.51.11:80/api/websocket"
+  },
+  {
+   "unit": "modules/homepage",
+   "offer": "availability",
+   "url": "http://192.168.51.26:8170",
+   "tailnet": "status"
+  },
+  {
+   "unit": "modules/homepage",
+   "offer": "beszel",
+   "url": "http://192.168.51.26:8160",
+   "health": "http://192.168.51.26:8160/api/health"
+  },
+  {
+   "unit": "modules/homepage",
+   "offer": "containers",
+   "url": "http://192.168.51.26:8160",
+   "tailnet": "kontenery"
+  },
+  {
+   "unit": "modules/homepage",
+   "offer": "gatus",
+   "url": "http://192.168.51.26:8170",
+   "health": "http://192.168.51.26:8170/health"
+  },
+  {
+   "unit": "modules/homepage",
+   "offer": "homepage",
+   "url": "http://192.168.51.26:3000",
+   "health": "http://192.168.51.26:3000/"
+  },
+  {
+   "unit": "modules/homepage",
+   "offer": "hoststats",
+   "url": "http://192.168.51.26:8080",
+   "health": "http://192.168.51.26:8080/api/summary"
+  },
+  {
+   "unit": "modules/immich",
+   "offer": "immich",
+   "url": "http://192.168.51.12:2283",
+   "health": "http://192.168.51.12:2283/api/server/ping"
+  },
+  {
+   "unit": "modules/immich",
+   "offer": "immich-power-tools",
+   "url": "http://192.168.51.12:8001"
+  },
+  {
+   "unit": "modules/immich",
+   "offer": "web",
+   "url": "http://192.168.51.12:2283",
+   "tailnet": "immich"
+  },
+  {
+   "unit": "modules/jellyfin",
+   "offer": "jellyfin",
+   "url": "http://192.168.51.12:8096",
+   "health": "http://192.168.51.12:8096/health"
+  },
+  {
+   "unit": "modules/langfuse",
+   "offer": "langfuse",
+   "url": "http://192.168.51.27:3000"
+  },
+  {
+   "unit": "modules/navidrome",
+   "offer": "navidrome",
+   "url": "http://192.168.51.12:4533",
+   "health": "http://192.168.51.12:4533/ping"
+  },
+  {
+   "unit": "modules/paperless",
+   "offer": "paperless",
+   "url": "http://192.168.51.12:8000",
+   "health": "http://192.168.51.12:8000/api/"
+  },
+  {
+   "unit": "modules/pocket-id",
+   "offer": "login",
+   "url": "https://lab.home:1411"
+  },
+  {
+   "unit": "modules/pocket-id",
+   "offer": "pocket-id",
+   "url": "http://192.168.51.26:1411",
+   "health": "http://192.168.51.26:1411/healthz"
+  },
+  {
+   "unit": "modules/pocket-id",
+   "offer": "sso",
+   "url": "http://192.168.51.26:4180",
+   "health": "http://192.168.51.26:4180/ping"
+  },
+  {
+   "unit": "modules/poczta",
+   "offer": "poczta",
+   "url": "http://192.168.51.12:8110",
+   "health": "http://192.168.51.12:8110/"
+  },
+  {
+   "unit": "modules/pytania",
+   "offer": "pytania",
+   "url": "http://192.168.51.12:11434",
+   "health": "http://192.168.51.12:11434/api/tags"
+  },
+  {
+   "unit": "modules/spliit",
+   "offer": "spliit",
+   "url": "http://192.168.51.12:8120",
+   "health": "http://192.168.51.12:8120/api/health"
+  },
+  {
+   "unit": "modules/wiedza",
+   "offer": "wiedza",
+   "url": "http://192.168.51.12:8175",
+   "health": "http://192.168.51.12:8175/zdrowie"
+  },
+  {
+   "unit": "modules/wiedza",
+   "offer": "wiedza-strona",
+   "url": "http://192.168.51.12:8175",
+   "health": "http://192.168.51.12:8175/"
+  },
+  {
+   "unit": "modules/zdrowie",
+   "offer": "grafana",
+   "url": "http://192.168.51.12:8150"
+  }
+ ]
+}

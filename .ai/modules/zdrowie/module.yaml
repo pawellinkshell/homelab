@@ -1,6 +1,8 @@
 smoke:
   checks:
-    - {name: kontenery, kind: containers}
+    # with the link down this container restarts in a loop until it returns: WARN, not FAIL (HOM-480)
+    - {name: kontenery, kind: containers, link: {service: garmin-fetch-data, host: connect.garmin.com}}
+  login: {none: 'port zamknięty zaporą CT 103 (103.fw), decyzja właściciela 21.12 (HOM-642)', name: grafana-zdrowie}
   e2e:
     port: 8215
     expect: 'Grafana'
