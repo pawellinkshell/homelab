@@ -1319,6 +1319,49 @@ class RecomputeTest(unittest.TestCase):
         command = et.worker_command(7, SHA, "abc")
         self.assertEqual(command[-4:], ["--oblicz", "7", SHA, "abc"])
 
+    def supervise(self, during=lambda: None, code=0):
+        """The supervisor body of a run `old`, its worker stubbed: `during` happens while it runs."""
+        self.addCleanup(setattr, et, "alive", et.alive)
+        et.alive = lambda pid: pid in (4242, os.getpid())
+
+        def worker(number, sha, przebieg):
+            during()
+            et.write_result(result(przebieg=przebieg), przebieg + ".json")
+            return code, "boom"
+        with mock.patch.dict(os.environ, {"ETAP2_PRZEBIEG": "old"}), \
+                mock.patch.object(et, "run_worker", side_effect=worker) as run:
+            return et.licz(7, SHA), run.call_count
+
+    def test_an_unregistered_supervisor_leaves_a_newer_run_alone(self):
+        """HOM-817 A1: its caller died between Popen and the lock; a newer run holds the lock,
+        since before this supervisor looked or (`during`) only later."""
+        lock = Path(et.path_of(SHA, "lock"))
+        newer = result(przebieg="newer")
+
+        def take():
+            lock.write_text("4242")
+            et.write_result(newer)
+        for before, code in ((True, 0), (True, 1), (False, 0), (False, 1)):
+            with self.subTest(before=before, code=code):
+                lock.unlink(missing_ok=True)
+                if before:
+                    take()
+                got = self.supervise(during=lambda: None if before else take(), code=code)
+                self.assertEqual(got, (2, 0 if before else 1))
+                self.assertEqual(et.read_result(SHA), newer)
+                self.assertEqual(lock.read_text(), "4242")
+                self.assertEqual(sorted(n[len(SHA) + 1:] for n in os.listdir(self.dir)),
+                                 ["guard", "json", "lock"])
+
+    def test_an_unregistered_supervisor_registers_itself_when_no_run_is_alive(self):
+        """HOM-817: so a later caller joins it and starts no second run."""
+        lock, seen = Path(et.path_of(SHA, "lock")), []
+        lock.write_text("4243")  # left by a dead run
+        got = self.supervise(during=lambda: seen.append(et.worker_pid(SHA)))
+        self.assertEqual((got, seen), ((0, 1), [os.getpid()]))
+        self.assertEqual(et.read_result(SHA)["przebieg"], "old")
+        self.assertFalse(lock.exists())
+
     def test_without_the_flag_the_saved_result_still_answers(self):
         self.slow_spawn(result())
         res = et.wynik(7, SHA, PLAN, STACK)
@@ -1373,7 +1416,7 @@ class InterleavingTest(unittest.TestCase):
                         with ENV:  # one supervisor at a time reads the run id from here
                             outcome.append(tail)
                             with mock.patch.dict(os.environ, {"ETAP2_PRZEBIEG": przebieg}):
-                                self.code = et.licz(number, sha)  # publishes, removes the lock
+                                self.code = et.licz(number, sha, pid)  # publishes, removes the lock
                         running.discard(pid)
                         after()
                     return self.code
