@@ -19,7 +19,7 @@ tools:
     - .ai/platform/engine/pr-flow/kod/linear archiwizuj-zakonczone  # dry run
     - .ai/platform/engine/linear/kod/porzadek stan
   host: []
-write_paths: [.ai/platform/engine/linear/kod/**, .ai/platform/engine/linear/skills/**, .ai/platform/engine/linear/card.md, .ai/platform/engine/linear/generated.md]
+write_paths: [.ai/platform/engine/linear/kod/**, .ai/platform/engine/linear/skills/**, .ai/platform/engine/linear/card.md, .ai/platform/engine/linear/generated.md, .ai/platform/engine/triage/kod/**, .ai/platform/engine/triaz/kod/**, .ai/platform/engine/raport/kod/**, .ai/platform/engine/okf/kod/**]
 never:
   - delete an issue, close one without proof, or archive an open one
   - widen the archive rules outside a PR the owner merges

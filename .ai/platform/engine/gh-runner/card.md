@@ -4,13 +4,14 @@ description: CT 105 `gh-runner` (192.168.51.17): the one self-hosted GitHub Acti
 domain: agent-factory
 code_refs: [.ai/platform/engine/gh-runner/kod/**, .ai/platform/engine/gh-runner/agent/events.yaml, .ai/platform/engine/gh-runner/agent/invariants.yaml, .ai/platform/engine/gh-runner/agent/agent.yaml]
 docs: [.ai/platform/engine/gh-runner/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-29T02:28:17Z}
+generated: {by: claude-code/homelab, at: 2027-01-01T01:49:00Z}
 stale_after: "2027-03-04"
 ---
 # CT 105 `gh-runner` (GitHub Actions runner, engine part gh-runner)
 Part of [engine](../card.md). Infra compute card (tier 0): [infra/compute/gh-runner](../../../infra/compute/gh-runner/card.md). The CI job itself: card [agent-workflow](../../../okf/agent-workflow.md). Rules: `agent/invariants.yaml`; events: `agent/events.yaml`; agent: `agent/agent.yaml`.
 
 ## Facts
+- The agent also has write scope for the `kod/` of the `higiena` and `ledger` engine parts and, in `merge-guard/kod/`, only for `merge_guard/**` and `test_merge_guard*.py` (its README and systemd units are in no merge class, so they stay with the owner); these parts have no agent of their own (owner consent 2027-01-01, HOM-2202). [HOM-2235]
 - One workflow `pr-checks.yml`, one job „Sprawdzenia PR”, `runs-on: [self-hosted, homelab]`, after the free Actions minutes ran out (HOM-211/212); no GitHub minutes used.
 - One runner: PR jobs queue; when it is down they wait up to 24 h, then GitHub cancels them.
 - Jobs run as `runner` without sudo; `nftables.conf` allows only internet and DNS (.13, .1); home network, Tailscale and IPv6 blocked, SSH off, because jobs run PR code.

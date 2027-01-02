@@ -329,7 +329,9 @@ def render_updates(svc):
         return render_app_updates((rep.get("adguard") or {}).get("version"), "adguard",
                                   "")
     if svc == "homeassistant":
-        return render_app_updates((rep.get("homeassistant") or {}).get("os_version"), "haos",
+        # Raport ma systemy VM pod VMID; klucz `homeassistant` to kształt sprzed HOM-2239 (stary skrypt na pve).
+        vm = (rep.get("vm") or {}).get("100") or rep.get("homeassistant") or {}
+        return render_app_updates(vm.get("os_version"), "haos",
                                   "")
     return None
 

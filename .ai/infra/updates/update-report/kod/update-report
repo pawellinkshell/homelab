@@ -8,7 +8,7 @@ Zbiera:
   - czy działa najnowsze zainstalowane jądro (potrzebny restart),
   - na pve dodatkowo: pakiety systemowe w uruchomionych kontenerach LXC, wersję
     ostatni przebieg unattended-upgrades w kontenerach (HOM-43),
-    AdGuard Home (CT 102) i system Home Assistant OS (VM 100, przez qemu-guest-agent),
+    AdGuard Home (CT 102) i system uruchomionych VM (przez qemu-guest-agent),
     oraz dzienny zapis czynności agentów z 7 dni (HOM-133): pas 1 z /var/log/pve-op.jsonl,
     pas 2–3 z /var/lib/claude-gate/decisions.jsonl (tylko liczniki, bez treści poleceń).
 Wynik wysyła (POST JSON) do hoststats w CT 109: http://192.168.51.26:8080/api/report/<host>.
@@ -160,13 +160,22 @@ def adguard(vmid="102"):
     return {"version": m.group(1) if m else None}
 
 
-def homeassistant(vmid="100"):
+def vm_os(vmid):
     rc, txt = run(["qm", "agent", vmid, "get-osinfo"])
     try:
         info = json.loads(txt).get("result", json.loads(txt))
     except ValueError:
         return {"os": None}
     return {"os": info.get("pretty-name") or info.get("version"), "os_version": info.get("version-id") or info.get("version")}
+
+
+def vm_guests():
+    """System każdej uruchomionej VM według VMID; co to za aplikacja, wie dopiero czytelnik raportu."""
+    rc, txt = run(["qm", "list"])
+    if rc:
+        return {}
+    rows = [line.split() for line in txt.splitlines()[1:]]
+    return {r[0]: vm_os(r[0]) for r in rows if len(r) > 2 and r[2] == "running"}
 
 
 PVE_OP_LOG = os.environ.get("UPDATE_REPORT_PVE_OP_LOG", "/var/log/pve-op.jsonl")
@@ -265,11 +274,11 @@ def agents(now=None):
 def main():
     report = {"host": HOST, "ts": time.time(), "packages": host_packages(), "kernel": kernel(),
               "versions": versions()}
-    # CT na ASUS-ie (201 iphone-kopia, HOM-120) też: działa tylko w nocnym oknie.
+    # CT na ASUS-ie (201, HOM-120) też: działa tylko w nocnym oknie.
     report["lxc"] = lxc_guests()
     if HOST == "pve":
         report["adguard"] = adguard()
-        report["homeassistant"] = homeassistant()
+        report["vm"] = vm_guests()
         report["agents"] = agents()
     data = json.dumps(report).encode()
     req = urllib.request.Request(TARGET + HOST, data=data, headers={"Content-Type": "application/json"})
