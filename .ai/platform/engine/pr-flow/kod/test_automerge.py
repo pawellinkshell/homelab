@@ -394,8 +394,18 @@ class UnitTest(unittest.TestCase):
                     self.assertIsNone(am.classify(link), link)
         self.assertEqual(am.classify(".ai/platform/services/pve-op/kod/pve-op"), "C")
         self.assertEqual(am.classify(".ai/platform/engine/claude-gate/kod/x"), "C")
-        for name, cls in (("jev.py", "C"), ("gate.py", "C"), ("pve_gate.py", "B"), ("test_gate.py", "B")):
+        for name, cls in (("jev.py", "C"), ("gate.py", "C"), ("pve_gate.py", "C"), ("test_pve_gate.py", "C"),
+                          ("test_gate.py", "B")):
             self.assertEqual(am.classify(f".ai/platform/engine/jev/kod/{name}"), cls)
+        # HOM-2269 A3: all that `pve-op deploy claude-gate` installs or runs, and the list itself
+        loader = importlib.machinery.SourceFileLoader("pve_op", str(REPO / ".ai/platform/services/pve-op/kod/pve-op"))
+        pve_op = importlib.util.module_from_spec(importlib.util.spec_from_loader("pve_op", loader))
+        loader.exec_module(pve_op)
+        for p in (*(src for src, _, _ in pve_op.GATE_FILES), *pve_op.GATE_TESTS,
+                  ".ai/platform/services/pve-op/kod/pve-op", ".ai/platform/services/pve-op/kod/policy.toml",
+                  ".ai/platform/engine/claude-gate/kod/manifest.json", ".ai/platform/engine/pr-flow/kod/klasy.json"):
+            self.assertTrue((REPO / p).is_file() or p.endswith("claude-gate/kod/manifest.json"), p)
+            self.assertEqual(am.classify(p), "C", p)
         self.assertEqual(am.classify(".ai/infra/compute/lab/kod/Caddyfile"), "B")
         self.assertEqual(am.classify(".ai/infra/updates/update-report/kod/x"), "B")
         self.assertIsNone(am.classify(".ai/infra/compute/nas/kod/utworz-ct.sh"))

@@ -3,6 +3,6 @@
 service: claude-gate
 invariants: []
 documented:
-  - id: owner-installs
-    rule: Only the owner installs and restarts claude-gate.
-    enforced_by: .github/CODEOWNERS (class C); host-access card
+  - id: owner-merges
+    rule: A claude-gate version reaches pve only from origin/main after an owner merge, by `ssh pve-op deploy claude-gate`.
+    enforced_by: .github/CODEOWNERS (class C, test_automerge.py); GATE_FILES in .ai/platform/services/pve-op/kod/pve-op (test_pve_op.py)

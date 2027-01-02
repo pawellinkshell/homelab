@@ -632,6 +632,17 @@ class Pass(unittest.TestCase):
         self.assertEqual([n for n, _ in fake.comments()], ["52"])
         self.assertIn("ClickHouse", dict(fake.comments())["52"])
 
+    def test_claude_gate_is_never_deployed_by_renowacja(self):
+        """HOM-2269 A5: an agent deploys the lane 2 gate after the owner's merge; drift shows it until then."""
+        self.assertNotIn("claude-gate", r.SCALENIA | r.KOMPONENTY | set(r.RECZNE))
+        self.state()
+        hist = [commit("c1", "x (#55)", bot=False), commit("old", "")]
+        files = {"c1": [".ai/platform/engine/claude-gate/kod/claude-gate.py",
+                        ".ai/platform/engine/claude-gate/kod/claude-gate.service",
+                        ".ai/platform/engine/jev/kod/pve_gate.py", ".ai/platform/engine/jev/kod/gate.py"]}
+        rc, calls, fake, st = self.go(hist, files)
+        self.assertEqual(calls, [])
+
     def test_components_after_stacks_smoke_last(self):
         self.state()
         hist = [commit("c1", "x (#53)", bot=False), commit("old", "")]

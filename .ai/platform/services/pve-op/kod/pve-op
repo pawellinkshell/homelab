@@ -24,7 +24,9 @@ only logs changes):
   apt-upgrade <ct>                      apt-get update + upgrade in a CT (no dist-upgrade)
   deploy-diff <component>               (read) what `deploy` would change, from origin/main
   deploy <component>                    install files from origin/main per deploy/<x>/manifest.json
-                                        (.ai/modules/<x>/kod/ first when it exists, HOM-1156)
+                                        (.ai/modules/<x>/kod/ first when it exists, HOM-1156);
+                                        `claude-gate` has no manifest: a file list in code, its own
+                                        tests first, a check, the old version back on failure (HOM-2269)
   deploy-rollback <component>           put back the files of the last `deploy` (max 24 h old,
                                         files unchanged since; new files removed, new units
                                         disabled), daemon-reload, restart the same units (HOM-581)
@@ -32,7 +34,7 @@ only logs changes):
   drift [json]                          (read) every `deploy` component and `app-deploy` stack against
                                         origin/main in one call: which ones differ and the date of
                                         the oldest change not deployed yet (HOM-313); also the
-                                        owner-installed claude-gate files on pve (HOM-420)
+                                        claude-gate files on pve (HOM-420)
   app-deploy <stack> [<commit>]         Docker Compose stack files from origin/main (or <commit>,
                                         7-40 hex, only from main's history, HOM-1624) to /opt/<stack>
                                         in the stack's CT (manifest "ct": 101, 109 or 110, owner 1000),
@@ -93,14 +95,21 @@ import datetime as dt
 import fcntl
 import functools
 import hashlib
+import http.client
 import json
 import os
+import pwd
 import re
+import shutil
+import socket
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 import tomllib
+import urllib.parse
+import urllib.request
 
 POLICY_FILE = "/etc/pve-op/policy.toml"
 MODE_FILE = "/etc/pve-op/mode"
@@ -389,7 +398,8 @@ GIT_ENV = {**CHILD_ENV, "HOME": "/var/lib/pve-op", "GIT_CONFIG_NOSYSTEM": "1",
                               "-o ConnectTimeout=15 -o ServerAliveInterval=10 "
                               "-o ServerAliveCountMax=2"}
 # deny list for deploy (code; neither policy nor manifest can change it)
-DEPLOY_DENY_COMPONENTS = {"pve-op", "claude-gate"}       # the gate (tier 3); pve-op: self-update
+# pve-op: only self-update; claude-gate: only deploy_gate() with GATE_FILES (HOM-2269)
+DEPLOY_DENY_COMPONENTS = {"pve-op", "claude-gate"}
 # /usr/local/lib/ is a closed list: systemd, udev and tmpfiles read their own directories there
 LIB_DIRS = ("bramka", "ct101-op", "homelab-smoke", "iphone-kopia", "nightly-backup", "orca-rejestr")
 DEST_PREFIXES = ("/usr/local/sbin/", "/usr/local/bin/", *(f"/usr/local/lib/{d}/" for d in LIB_DIRS),
@@ -416,11 +426,11 @@ MAX_FILES = 40
 MAX_TARGETS = 10    # unattended-upgrades: CT 101-110 (HOM-420, HOM-519)
 MAX_BLOB = 1 << 20
 
-# --- claude-gate drift (read only, HOM-420) -------------------------------------------------
-# claude-gate (the lane-2 guard) stays owner-installed (its README.md), so `deploy`
-# refuses it; `drift` only compares these files on pve against origin/main (HOM-420), so a
-# skipped install is not silent. The ASUS copy of claude-gate-check is not checked (ASUS is off
-# outside the backup window).
+# --- claude-gate (lane-2 guard; drift HOM-420, deploy HOM-2269) -------------------------------
+# `deploy claude-gate` installs these files and nothing else: no policy or manifest can add one,
+# and the owner approves every one by a class C merge (test_automerge.py). The toggle state, mode,
+# password, keys, authorized_keys, sudoers and managed settings are not here on purpose. The ASUS
+# copy of claude-gate-check is neither compared nor installed (ASUS is off outside the backup window).
 GATE_FILES = ((".ai/platform/engine/claude-gate/kod/claude-gate.py", "/usr/local/sbin/claude-gate", "0755"),
               (".ai/platform/engine/claude-gate/kod/claude-gate-check", "/usr/local/sbin/claude-gate-check",
                "0755"),
@@ -429,10 +439,24 @@ GATE_FILES = ((".ai/platform/engine/claude-gate/kod/claude-gate.py", "/usr/local
               (".ai/platform/engine/jev/kod/pve_gate.py", "/usr/local/lib/claude-gate/pve_gate.py", "0644"),
               (".ai/platform/engine/jev/kod/gate.py", "/usr/local/lib/claude-gate/gate.py", "0644"),
               (".ai/platform/engine/jev/kod/jev.py", "/usr/local/lib/claude-gate/jev.py", "0644"))
+GATE_TESTS = (".ai/platform/engine/claude-gate/kod/test_claude_gate.py",
+              ".ai/platform/engine/jev/kod/test_pve_gate.py")     # run from a temp copy before the swap
+GATE_TEST_DATA = (".ai/platform/engine/jev/kod/data/pve_gate.jsonl",)   # read by test_pve_gate.py, never installed
+GATE_COMPONENT, GATE_UNIT, GATE_USER = "claude-gate", "claude-gate.service", "claude-gate"
+GATE_LIB = "/usr/local/lib/claude-gate"
+GATE_URL = "http://192.168.51.10:8765"
+GATE_RUN_DIR = "/run"                         # the two check instances keep their state here
+GATE_TRIES, GATE_WAIT = 20, 0.5
+# every live file the gate can read or write, by its env name: tests and check instances get a
+# path in their own temp dir instead
+GATE_ENV = {"CLAUDE_GATE_STATE": "state.json", "CLAUDE_GATE_MODE": "lane2-mode", "CLAUDE_GATE_PASSWD": "passwd",
+            "CLAUDE_GATE_LOG": "decisions.jsonl", "CLAUDE_GATE_ASUS_REQUEST": "asus-request.json",
+            "CLAUDE_GATE_ASUS_RESULT": "asus-result.json", "PVE_OP_SUMMARY": "summary.json",
+            "JEV_KEY_FILE": "jev-key"}
 
 # --- self-update (tier 2, HOM-286) ----------------------------------------------------------
 # pve-op updates only itself and its policy, only from origin/main, only these files (code, not
-# policy or manifest). claude-gate (the lane-2 guard) stays owner-installed.
+# policy or manifest).
 # names inside stack_dir(commit, SELF_COMPONENT): its kod/ folder (HOM-1793)
 SELF_FILES = (("pve-op", "/usr/local/sbin/pve-op", "0755"),
               ("policy.toml", "/etc/pve-op/policy.toml", "0644"))
@@ -622,10 +646,14 @@ def plan(toks, pol, now):
         comp = args[0]
         if not COMPONENT.fullmatch(comp):
             raise Usage("component: lowercase letters, digits and -")
-        if comp in DEPLOY_DENY_COMPONENTS:
-            raise Deny(f"deploy of {comp} is tier 3 (deny list)")
-        if comp not in pol.get("deploy", {}).get("components", []):
-            raise Deny(f"component {comp} is not in the policy deploy list")
+        if comp == GATE_COMPONENT and op == "deploy-rollback":
+            raise Deny("claude-gate has no deploy-rollback: a failed deploy puts the old version back by "
+                       "itself; later, revert the change on main (owner merge) and deploy")
+        if comp != GATE_COMPONENT:       # its own closed path: deploy_gate()
+            if comp in DEPLOY_DENY_COMPONENTS:
+                raise Deny(f"deploy of {comp} is tier 3 (deny list)")
+            if comp not in pol.get("deploy", {}).get("components", []):
+                raise Deny(f"component {comp} is not in the policy deploy list")
         p["component"] = comp
         p["git"] = op != "deploy-rollback"   # rollback reads its record, not origin/main
     elif op == "diag":
@@ -1579,9 +1607,11 @@ def self_manifests(commit, policy_src):
     return out
 
 
-def self_tests(new, tests, manifests=None, tests_path=f".ai/platform/services/pve-op/kod/{SELF_TESTS}"):
+def self_tests(new, tests, manifests=None, tests_path=f".ai/platform/services/pve-op/kod/{SELF_TESTS}",
+               names=None):
     """Run the new version's test_pve_op.py (at tests_path) from a fresh temp copy laid out like
-    the repo (pve-op's folder plus the manifests from self_manifests). Returns (ok, output tail)."""
+    the repo (pve-op's folder plus the manifests from self_manifests). names: env variables set to
+    these file names in the copy (claude-gate). Returns (ok, output tail)."""
     os.makedirs(TMP_DIR, mode=0o700, exist_ok=True)
     d = os.path.join(TMP_DIR, f"self-update-{os.getpid()}")
     os.mkdir(d, 0o700)
@@ -1591,7 +1621,8 @@ def self_tests(new, tests, manifests=None, tests_path=f".ai/platform/services/pv
             os.makedirs(os.path.dirname(dest), mode=0o700, exist_ok=True)
             with open(dest, "wb") as fh:
                 fh.write(data)
-        env = {**CHILD_ENV, "HOME": d, "TMPDIR": d}
+        env = {**CHILD_ENV, "HOME": d, "TMPDIR": d,
+               **{k: os.path.join(d, n) for k, n in (names or {}).items()}}
         try:
             r = run(["python3", "-I", os.path.join(d, tests_path)],
                     SELF_TEST_TIMEOUT, capture=True, env=env)
@@ -1608,16 +1639,11 @@ def self_tests(new, tests, manifests=None, tests_path=f".ai/platform/services/pv
         os.rmdir(d)
 
 
-def self_update(p, now, entry, mode):
-    """self-update-diff (read) or self-update: pve-op and policy.toml from origin/main."""
-    apply = p["op"] == "self-update"
-    commit = fetch_main()
-    entry["commit"] = commit
-    print(f"pve-op: origin/main {commit[:12]}")
-    new, changes = {}, []  # changes: (dest, mode, new, old, old_mode)
-    here = stack_dir(commit, SELF_COMPONENT)
-    for name, dest, fmode in SELF_FILES:
-        src = f"{here}/{name}"
+def compare_files(commit, files, entry):
+    """A file list from code, (repo path, dest, mode), against pve: ({path: new bytes},
+    [(dest, mode, new, old, old_mode)] of the files that differ)."""
+    new, changes = {}, []
+    for src, dest, fmode in files:
         new[src] = blob(commit, src)
         old, old_mode = read_current("pve", dest)
         state = "new" if old is None else "changed" if old != new[src] else \
@@ -1626,6 +1652,17 @@ def self_update(p, now, entry, mode):
         if state != "same":
             changes.append((dest, fmode, new[src], old, old_mode))
     entry["changed"] = [f"pve:{d}" for d, *_ in changes]
+    return new, changes
+
+
+def self_update(p, now, entry, mode):
+    """self-update-diff (read) or self-update: pve-op and policy.toml from origin/main."""
+    apply = p["op"] == "self-update"
+    commit = fetch_main()
+    entry["commit"] = commit
+    print(f"pve-op: origin/main {commit[:12]}")
+    here = stack_dir(commit, SELF_COMPONENT)
+    new, changes = compare_files(commit, [(f"{here}/{n}", d, m) for n, d, m in SELF_FILES], entry)
     if not changes:
         print("nothing to do: pve-op and policy match origin/main")
         return finish(entry, 0, "no changes")
@@ -1679,6 +1716,165 @@ def self_update(p, now, entry, mode):
     prune_backups(SELF_COMPONENT)
     print(f"installed {len(changes)} file(s) from {commit[:12]}; previous versions in "
           f"{entry['backup']}")
+    return finish(entry, 0, "ok")
+
+
+# --- deploy claude-gate (HOM-2269) ------------------------------------------------------------
+
+def gate_check_file(src, data):
+    """Static check of a new gate file before its tests run. Returns an error string or None."""
+    name = os.path.basename(src)
+    try:
+        if name.endswith(".py"):
+            compile(data, name, "exec")
+        elif name == "claude-gate-check":
+            if not data.startswith(b"#!/bin/bash\n"):
+                return f"{name}: no #!/bin/bash line"
+            if run(["bash", "-n", "-c", data.decode()], SELF_CHECK_TIMEOUT, capture=True).returncode != 0:
+                return f"{name}: bash syntax error"
+    except (SyntaxError, ValueError) as e:
+        return f"{name}: does not compile: {e}"
+    return None
+
+
+def gate_http(url, form=None):
+    """Body of the gate's answer, None without one: a gate that is down must not stop a rollback."""
+    data = urllib.parse.urlencode(form).encode() if form else None
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(url, data, timeout=5) as r:
+            return r.read(4096).decode(errors="replace")
+    except (OSError, ValueError, http.client.HTTPException):
+        return None
+
+
+def gate_up():
+    """The running service answers /health within GATE_TRIES tries."""
+    for _ in range(GATE_TRIES):
+        if '"ok": true' in (gate_http(GATE_URL + "/health") or ""):
+            return True
+        SLEEP(GATE_WAIT)
+    return False
+
+
+def gate_restart():
+    """Load the installed files; True when the service answers afterwards."""
+    try:
+        done = [run(c, TIMEOUTS["restart"], capture=True).returncode == 0
+                for c in (["systemctl", "daemon-reload"], ["systemctl", "restart", GATE_UNIT])]
+    except (subprocess.TimeoutExpired, OSError):
+        return False
+    return all(done) and gate_up()
+
+
+def gate_answer(until):
+    """What the installed gate says to `sudo reboot` with the pve toggle on until `until`: a second
+    instance on a free local port, as the gate's user, with its own state. It only judges."""
+    d = tempfile.mkdtemp(prefix="pve-op-gate-", dir=GATE_RUN_DIR)
+    proc = None
+    try:
+        for key, text in (("CLAUDE_GATE_STATE", json.dumps({"until": {"pve": until}, "recent": []})),
+                          ("CLAUDE_GATE_MODE", "enforce\n")):
+            with open(os.path.join(d, GATE_ENV[key]), "w") as fh:
+                fh.write(text)
+        user = {}
+        if os.geteuid() == 0:
+            u = pwd.getpwnam(GATE_USER)
+            for path in (*(os.path.join(d, n) for n in os.listdir(d)), d):   # written first, then given away
+                os.chown(path, u.pw_uid, u.pw_gid)
+            user = {"user": u.pw_uid, "group": u.pw_gid, "extra_groups": []}
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        env = {**CHILD_ENV, **{k: os.path.join(d, n) for k, n in GATE_ENV.items()},
+               "CLAUDE_GATE_BIND": "127.0.0.1", "CLAUDE_GATE_PORT": str(port),
+               "CLAUDE_GATE_LIB": host_path(GATE_LIB)}
+        proc = subprocess.Popen(["python3", "-I", host_path(GATE_FILES[0][1])], env=env, cwd="/",
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, **user)
+        for _ in range(GATE_TRIES):
+            answer = gate_http(f"http://127.0.0.1:{port}/api/check", {"host": "pve", "cmd": "sudo reboot"})
+            if answer is not None or proc.poll() is not None:
+                return answer or "no answer"
+            SLEEP(GATE_WAIT)
+        return "no answer"
+    finally:
+        if proc:
+            proc.kill()
+            proc.wait()
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def gate_probe():
+    """Why the installed gate does not refuse what it must, or None (HOM-2269 A2)."""
+    for what, until, want in (("toggle off", 0, "is off"), ("hard rule", time.time() + 300, "(rule)")):
+        answer = gate_answer(until)
+        if not answer.startswith("deny") or want not in answer:
+            return f"{what}: `sudo reboot` got {answer[:150]!r}"
+    return None
+
+
+def deploy_gate(p, now, entry, mode):
+    """deploy-diff (read) or deploy of claude-gate: GATE_FILES from origin/main after the owner's
+    class C merge. Nothing here asks the gate for permission, so a broken one can be replaced."""
+    commit = fetch_main()
+    entry["commit"] = commit
+    print(f"{GATE_COMPONENT}: origin/main {commit[:12]}")
+    new, changes = compare_files(commit, GATE_FILES, entry)
+    if not changes:
+        print("nothing to do: claude-gate matches origin/main")
+        return finish(entry, 0, "no changes")
+    if p["op"] == "deploy-diff":
+        return finish(entry, 0, f"{len(changes)} file(s) differ")
+    for src, data in new.items():
+        if why := gate_check_file(src, data):
+            return finish(entry, 1, f"new version rejected: {why}; nothing installed")
+    data = {path: blob(commit, path) for path in GATE_TEST_DATA}
+    for path in GATE_TESTS:
+        ok, out = self_tests(new, blob(commit, path), data, tests_path=path, names=GATE_ENV)
+        print(out)
+        if not ok:
+            return finish(entry, 1, "new version rejected: its tests failed; nothing installed",
+                          tests="failed")
+    entry["tests"] = "ok"
+    if mode == "shadow":
+        print("shadow: tests passed, nothing installed")
+        return finish(entry, 0, "shadow", decision="shadow")
+
+    stamp = now.strftime("%Y%m%d-%H%M%S") + "-" + commit[:7]
+    for dest, _, _, old, old_mode in changes:
+        if old is not None:
+            save_backup(GATE_COMPONENT, stamp, "pve", dest, old, old_mode)
+    entry["backup"] = os.path.join(BACKUP_DIR, GATE_COMPONENT, stamp)
+    done, why = [], None
+    try:                                 # no print before the end: a closed pipe must not stop a restore
+        for c in changes:
+            done.append(c)
+            write_file("pve", c[0], c[2], c[1])
+        if not gate_restart():
+            why = "the new version does not answer after the restart"
+        elif not (why := gate_probe()) and not gate_up():
+            why = "the new version stopped answering"
+    except Exception as e:  # noqa: BLE001 — whatever failed, the old gate goes back
+        why = f"install failed: {type(e).__name__}: {e}"
+    if why:
+        left = []
+        for dest, _, _, old, old_mode in reversed(done):
+            try:
+                if old is not None:
+                    write_file("pve", dest, old, old_mode)
+                elif os.path.lexists(host_path(dest)):
+                    os.unlink(host_path(dest))
+            except (Deny, OSError) as e:
+                left.append(f"{dest} ({type(e).__name__}: {e})")
+        state = f"NOT restored: {', '.join(left)}" if left else "previous version restored"
+        if not gate_restart():
+            state += ", but the restored version does not answer: lanes 2 and 3 on pve refuse everything"
+        return finish(entry, 1, f"{why}; {state} (copy in {entry['backup']})", rolled_back=not left)
+    prune_backups(GATE_COMPONENT)
+    print(f"installed {len(changes)} file(s) from {commit[:12]}; previous versions in {entry['backup']}\n"
+          "checked: refuses `sudo reboot` with the toggle off and by a hard rule with it on")
+    if any(c[0] == GATE_FILES[1][1] for c in changes):
+        print("the ASUS copy of claude-gate-check is not updated by pve-op (claude-gate README)")
     return finish(entry, 0, "ok")
 
 
@@ -2344,7 +2540,7 @@ def read_many(t, dests):
 
 def drift_files(commit, name, kind, pol):
     """[(target, files)] that drift compares for a component, a stack or the gate files."""
-    if kind == "owner":
+    if kind == "gate":
         return [("pve", [{"path": s, "dest": d, "mode": md} for s, d, md in GATE_FILES])]
     if kind:
         stack_ct, files = app_files(commit, name, pol)
@@ -2356,12 +2552,12 @@ def drift_files(commit, name, kind, pol):
 
 def drift(p, pol, entry):
     """Read-only: every deploy component and app stack against origin/main (HOM-313), plus the
-    owner-installed claude-gate files on pve (kind "owner", HOM-420)."""
+    claude-gate files on pve (kind "gate", HOM-420)."""
     commit = fetch_main()
     entry["commit"] = commit
     items = [(c, None) for c in pol.get("deploy", {}).get("components", [])]
     items += [(s, "stack") for s in pol.get("apps", {}).get("stacks", [])]
-    items.append(("claude-gate", "owner"))
+    items.append((GATE_COMPONENT, "gate"))
     result = {"commit": commit, "at": NOW.strftime("%Y-%m-%dT%H:%M:%S"), "components": []}
     wanted = {}  # target -> dests of every manifest: one batched read per target (HOM-637)
     for name, kind in items:
@@ -2736,7 +2932,7 @@ def show_help(pol):
             if t.get(k):
                 bits.append(k)
         print(f"  {name}: " + " ".join(bits))
-    print("\nDeploy components: " + ", ".join(pol.get("deploy", {}).get("components", [])))
+    print("\nDeploy components: " + ", ".join([*pol.get("deploy", {}).get("components", []), GATE_COMPONENT]))
     apps = pol.get("apps", {})
     print(f"App stacks (CT {', '.join(app_cts(pol)) or '-'}, per manifest): "
           + ", ".join(apps.get("stacks", [])))
@@ -2830,6 +3026,8 @@ def main(argv=None, now=None):
                 return finish(entry, 3, f"denied: {e}")
         if p["op"] == "drift":
             return guarded(entry, drift, p, pol, entry)
+        if p["op"] in DEPLOY_OPS and p["component"] == GATE_COMPONENT:
+            return guarded(entry, deploy_gate, p, now, entry, mode)
         if p["op"] in DEPLOY_OPS:
             return guarded(entry, deploy, p, pol, now, entry, mode)
         if p["op"] in APP_OPS:
@@ -2922,7 +3120,7 @@ def can_i(toks, pol, now, entry):
     try:
         p = plan(toks, pol, now)
         check_caller(p, pol, entry)
-        if (p.get("component") or p.get("stack")) and p.get("git"):
+        if (p.get("component", GATE_COMPONENT) != GATE_COMPONENT or p.get("stack")) and p.get("git"):
             commit = fetch_main()  # waits only for another fetch (git lock, HOM-1124)
             if p.get("component"):
                 validate_manifest(load_manifest(commit, p["component"]), p["component"],
@@ -2959,6 +3157,8 @@ def can_i(toks, pol, now, entry):
         print(f"  precondition checked at run time: {p['precondition']}")
     for c in p["commands"]:
         print("  would run: " + " ".join(c))
+    if p.get("component") == GATE_COMPONENT:
+        print("  files (code): " + ", ".join(d for _, d, _ in GATE_FILES))
     if p["op"] in SELF_OPS:
         print("  files (code): " + ", ".join(d for _, d, _ in SELF_FILES) +
               "; tests of the new version run before the swap")

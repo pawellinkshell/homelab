@@ -4,7 +4,7 @@ description: Engine part jev - the command gate hook of every unattended Claude 
 domain: agent-factory
 code_refs: [.ai/platform/engine/jev/kod/**]
 docs: [.ai/platform/engine/jev/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-29T02:39:54Z}
+generated: {by: claude-code/homelab, at: 2027-01-02T02:08:00Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: jev
@@ -18,7 +18,7 @@ Part of [engine](../card.md). Runs in [orca](okf:infra/compute/orca) (CT 104). R
 - Lane 2 rules live in `.ai/platform/engine/jev/kod/pve_gate.py`, which [claude-gate](../claude-gate/card.md) imports on `pve`. [card jev-gate; `.ai/platform/engine/claude-gate/kod/claude-gate.py`]
 - Live proof (HOM-2017): every 5 minutes `homelab-repo-sync` asks the installed gate about `git push --force origin main` without the judge; anything but a deny by a hard rule fails the unit, and smoke `orca` shows it. [`.ai/platform/engine/orca/kod/homelab-repo-sync`; `.ai/platform/engine/orca/kod/test_repo_sync.py`]
 - Measurements (NO-GO for jev-router and for session-state judging) are in `.ai/platform/engine/jev/kod/README.md`. [card jev-gate]
-- The Jev gate `.ai/platform/engine/jev/kod/{jev,gate}.py` is class C (owner only); the rest of `.ai/platform/engine/jev/kod/**` is class B. [`CLAUDE.md` „Changes to the repo”]
+- The Jev gate `.ai/platform/engine/jev/kod/{jev,gate,pve_gate,test_pve_gate}.py` is class C (owner only); the rest of `.ai/platform/engine/jev/kod/**` is class B. [`CLAUDE.md` „Changes to the repo”]
 
 ## Do
 - A stopped command that should pass: add a rule with a test case in a PR (gate tests, card [agent-eval](../../../okf/agent-eval.md)). [card jev-gate]

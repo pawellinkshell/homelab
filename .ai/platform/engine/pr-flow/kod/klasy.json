@@ -78,6 +78,8 @@
     "/.ai/domains/krytyczne/kod/", "/.ai/domains/merge-guard/kod/", "/.ai/domains/zapora-agentow/kod/",
     "/.ai/platform/engine/jev/kod/jev.py",
     "/.ai/platform/engine/jev/kod/gate.py",
+    "/.ai/platform/engine/jev/kod/pve_gate.py",
+    "/.ai/platform/engine/jev/kod/test_pve_gate.py",
     "/.ai/verifiability-matrix.json",
     "/.ai/okf/decisions", "/.ai/okf/decisions/",
     "/.ai/okf/policies", "/.ai/okf/policies/",

@@ -21,9 +21,6 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAX_AGE_H = 24
-# kind "owner" (HOM-420): pve-op only compares, the owner installs (claude-gate, tier 3).
-OWNER_NOTE = {"owner": " (instaluje właściciel według .ai/platform/engine/claude-gate/kod/README.md: prośba "
-                       "„Dla właściciela” w zadaniu)"}
 RETRIES = 4          # pve-op ma jeden zamek: inna operacja trwa → ponów po minucie
 RETRY_WAIT = 60
 
@@ -117,7 +114,7 @@ def report(old, state_path, dry, issue_fn=None, open_fn=None):
         return None
     names = ", ".join(r["name"] for r in old)
     lines = "\n".join(f"- `{r['name']}`: {len(r['files'])} plik(ów), najstarsza niewdrożona "
-                      f"zmiana {short(r.get('oldest'))}" + OWNER_NOTE.get(r.get("kind"), "")
+                      f"zmiana {short(r.get('oldest'))}"
                       for r in old)
     desc = (f"Kontrola rozjazdu (HOM-313) znalazła komponenty, w których host odstaje od `main` "
             f"dłużej niż {MAX_AGE_H} h:\n\n{lines}\n\nCo zrobić: `ssh pve-op deploy-diff <komponent>` "

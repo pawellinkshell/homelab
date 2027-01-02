@@ -133,8 +133,8 @@ AUTO = stosy("auto") | {"gniazdo-101", "gniazdo-109"}
 # Stacks deployed after every merge, Renovate's too (HOM-582, HOM-1192). AUTO differs only in
 # renovate.json automerge.
 SCALENIA = AUTO | stosy("after-owner-merge")
-# Host components (pve-op `[deploy] components`; pve-op and claude-gate are refused in its code
-# and installed by the owner, so never here). `smoke` replaces this script: deployed last.
+# Host components (pve-op `[deploy] components`). Never here: pve-op (self-update) and claude-gate
+# (HOM-2269); the agent installs both after the owner's merge. `smoke` replaces this script: deployed last.
 KOMPONENTY = {"update-report", "orca", "unattended-upgrades", "nightly-backup", "tokens",
               "pr-flow", "claude", "lab", "bramka", "straznik-lacza", "nvme-lenovo", "docker",
               "merge-guard", "krytyczne", "zapora-agentow",

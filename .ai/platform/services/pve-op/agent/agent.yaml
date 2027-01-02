@@ -20,8 +20,10 @@ tools:
     - ssh pve-op can-i
     - ssh pve-op self-update-diff
     - ssh pve-op self-update   # only after an owner merge
+    - ssh pve-op deploy-diff claude-gate
+    - ssh pve-op deploy claude-gate   # only after an owner merge
 write_paths: [.ai/platform/services/pve-op/kod/**, .ai/okf/host-access.md, .ai/platform/services/pve-op/agent/card.md, .ai/platform/services/pve-op/agent/generated.md]
 never:
   - widen policy.toml (ops, guests, limits) without an owner decision
-  - install or restart claude-gate (owner only)
+  - install or restart claude-gate other than by `ssh pve-op deploy claude-gate` after an owner merge
   - use ssh options or a workaround when an op is denied
