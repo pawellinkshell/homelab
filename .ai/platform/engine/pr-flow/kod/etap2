@@ -21,13 +21,15 @@ Fields of the result (`$ETAP2_DIR/<sha>.json`, default ~/.local/state/homelab/et
                  Wycofanie are present and not empty on the line of their label, and name pve-op (on any of their lines) only as a whole
                  backticked `ssh pve-op <operation> …`: a read operation in the check, a changing one in the
                  rollback. `Przed wdrożeniem:` is not read. Text without pve-op and truth are the reviewer's job.
+                 A unit whose deploy-exception.yaml on origin/main says in `policy.none` „nothing is
+                 installed on a host” is no target (HOM-2276); without that record it is one.
                  The policy and the operations (READ_OPS, LANES of the pve-op program) are origin/main's, read
                  only when this field is needed; unreadable or of another shape, they fail the field (a read
                  failure, not the body: run again)
   ok, findings   pass = every field passes; one finding line per failure
 
 The checks (run_checks, K1–K3, contains main) never run twice for one SHA. Only the plan is read
-again when the body, this file, klasy.json or (when needed) the pve-op policy changed since the result (`plan_key`): fixing the body
+again when the body, this file, klasy.json or (when needed) the pve-op policy or such a record changed since the result (`plan_key`): fixing the body
 with `pr-utworz --edytuj` needs no new commit. `--nowy` recomputes everything (a flaky host): it
 lets a worker that already runs end, removes the saved result and `.err`, and starts its own run.
 When that run publishes nothing (it fails before the publication, or is still going at the
@@ -236,9 +238,27 @@ def part_empty(text, targets):
 JEV_DATA = re.compile(r"\.ai/platform/engine/jev/kod/data/[A-Za-z0-9_.-]+\.jsonl")
 
 
-def deploy_targets(files):
+# the phrase ends `policy.none`: „... except X” exempts nothing
+NOTHING_INSTALLED = re.compile(r"""^policy:[ ]*\n(?:[ #].*\n)*?  none: .*\bnothing is installed on a host['"]?[ ]*$""", re.M)
+
+
+def nothing_installed(record):
+    """True when the bytes of a deploy-exception.yaml say in `policy.none` that nothing of the unit is installed
+    on a host (HOM-2216, HOM-2276). Unreadable bytes say nothing. pr-etykiety uses it too."""
+    try:
+        return bool(NOTHING_INSTALLED.search(record.decode("utf-8").replace("\r\n", "\n")))
+    except UnicodeDecodeError:
+        return False
+
+
+def unit_of(path):
+    """The folder that holds the deploy-exception.yaml of a file under kod/."""
+    return path.split("/kod/")[0]
+
+
+def deploy_targets(files, exempt=()):
     """<x> names of changed stack/component files under deploy/<x>/, <root>/<x>/kod/ or .ai/domains/_spiecie/<x>/ that need
-    a deploy (not *.md, tests or JEV_DATA). Only app-deploy ships the generated _spiecie files (HOM-2146), so there <x>
+    a deploy (not *.md, tests, JEV_DATA or a file of an `exempt` unit, see exempt_units()). Only app-deploy ships the generated _spiecie files (HOM-2146), so there <x>
     counts only as a stack of klasy.json, as in kryteria-dowody."""
     with open(os.path.join(HERE, "klasy.json"), encoding="utf-8") as fh:
         stacks = json.load(fh)["stosy"]
@@ -249,7 +269,7 @@ def deploy_targets(files):
             m = re.match(r"(?:deploy/|\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute|domains)/(?=[^/]+/kod/)|(\.ai/domains/_spiecie/))([A-Za-z0-9_.-]+)/", p or "")
             name = (p or "").rsplit("/", 1)[-1]
             if m and not name.endswith(".md") and not re.match(r"test_.*\.py$", name) and not JEV_DATA.fullmatch(p) \
-                    and (not m.group(1) or m.group(2) in stacks):
+                    and unit_of(p) not in exempt and (not m.group(1) or m.group(2) in stacks):
                 out.append(m.group(2))
     return sorted(set(out))
 
@@ -277,12 +297,27 @@ def policy_source():
     return policy_at("origin/main")
 
 
-def plan_key(body, policy):
-    """What a saved plan verdict depends on: the body, this file (the validator), the stack list and the
-    policy_at() pair (None: this PR needs none)."""
+def exception_at(unit, rev="origin/main"):
+    """Bytes of the unit's deploy-exception.yaml at `rev`; None when git does not give it."""
+    r = subprocess.run(["git", "show", "%s:%s/deploy-exception.yaml" % (rev, unit)], cwd=ROOT, capture_output=True,
+                       timeout=120)
+    return None if r.returncode else r.stdout
+
+
+def exempt_units(files):
+    """Sorted units of these files that need no deploy plan: origin/main says nothing of them is installed on a
+    host (HOM-2276). Call it after policy_source(), which fetches main. The PR's own record is never read."""
+    units = {unit_of(p) for f in files for p in (f.get("filename"), f.get("previous_filename"))
+             if p and deploy_targets([{"filename": p}])}
+    return sorted(u for u in units if nothing_installed(exception_at(u) or b""))
+
+
+def plan_key(body, policy, exempt=()):
+    """What a saved plan verdict depends on: the body, this file (the validator), the stack list, the
+    policy_at() pair (None: this PR needs none) and the exempt_units()."""
     code = [Path(HERE, name).read_bytes() for name in ("etap2", "klasy.json")]
     return hashlib.sha256(b"|".join([body_hash(body).encode(), *(hashlib.sha256(x).digest() for x in code),
-                                      *(hashlib.sha256(x).digest() for x in policy or ())])).hexdigest()
+                                      *(hashlib.sha256(x).digest() for x in (*(policy or ()), *(u.encode() for u in exempt)))])).hexdigest()
 
 
 def parse_policy(data):
@@ -330,14 +365,17 @@ def step_text(targets, pol):
     return None if any(m is None for m, _ in methods) else ", ".join("`ssh pve-op %s %s`" % x for x in methods)
 
 
-def plan(body, files, klasa, policy=None):
+def plan(body, files, klasa, policy=None, exempt=None):
     """A1 deploy plan of a class B PR that has deploy_targets(): `Wdrożenie: <command>; Sprawdzenie:
     <how>; Wycofanie: <how>`. The step is the generated text, pve-op in the other two is a listed command;
-    whether they are true stays with the reviewer. `policy` is a policy_at() pair."""
-    targets = deploy_targets(files) if klasa == "B" else []
-    if not targets:
-        return {"wymagany": False, "ok": True, "cele": [], "braki": []}
+    whether they are true stays with the reviewer. `policy` is a policy_at() pair, `exempt` the exempt_units()."""
+    none = {"wymagany": False, "ok": True, "cele": [], "braki": []}
+    if klasa != "B" or not deploy_targets(files):
+        return none
     policy_bytes, ops_bytes = policy if policy is not None else policy_source()
+    targets = deploy_targets(files, exempt_units(files) if exempt is None else exempt)
+    if not targets:
+        return none
     pol, (read_ops, change_ops) = parse_policy(policy_bytes), parse_ops(ops_bytes)
     parts, dup = plan_parts(plan_text(body))
     braki = ["%s nie ma w policy.toml; dodaj go do [apps] albo [deploy]" % t
@@ -369,7 +407,8 @@ def plan_verdict(body, files, klasa, read):
     targets = deploy_targets(files) if klasa == "B" else []
     try:
         policy = read() if targets else None
-        return plan(body, files, klasa, policy), plan_key(body, policy)
+        exempt = exempt_units(files) if targets else ()  # after read(): it fetches main
+        return plan(body, files, klasa, policy, exempt), plan_key(body, policy, exempt)
     except (OSError, ValueError, subprocess.SubprocessError) as e:
         why = "nie udało się odczytać policy.toml albo pve-op; uruchom ponownie, to nie błąd opisu PR (%s)" % str(e)[:200]
         return {"wymagany": True, "ok": False, "cele": targets, "braki": [why], "odczyt": why}, None
@@ -931,7 +970,7 @@ def with_plan(res, deploy_plan, body, key):
 def wynik(number, sha, body=None, files=None, nowy=False, wait=None):
     """The stage-2 result of PR `number` at head `sha`: reused when saved, else computed by a
     detached worker this call waits for. The plan is re-read when `plan_key` (body, this file,
-    policy) differs; a policy that cannot be read blocks, unsaved. With `nowy`
+    policy, exempt units) differs; a policy that cannot be read blocks, unsaved. With `nowy`
     the answer comes from a run started by this call, never from a saved result. Raises Brak."""
     if not SHA_RE.match(sha or ""):
         raise Brak("bad head SHA %r" % sha)

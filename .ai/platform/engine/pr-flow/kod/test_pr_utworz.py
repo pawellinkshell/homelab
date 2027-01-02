@@ -19,7 +19,7 @@ _spec = importlib.util.spec_from_loader("pr_utworz", _loader)
 pu = importlib.util.module_from_spec(_spec)  # type: ignore[arg-type]
 _loader.exec_module(pu)
 cf = pu.cf
-NO_RECORD = mock.patch.object(pu.etap2, "exception_at", return_value=None, create=True)  # no unit test reads git of this repo
+NO_RECORD = mock.patch.object(pu.etap2, "exception_at", return_value=None)  # no unit test reads git of this repo
 
 
 def setUpModule():
@@ -332,14 +332,15 @@ class DeployPlan(Repo):
             return mock.patch.object(pu.etap2, "exception_at",
                                      side_effect=lambda unit, *a: data if unit.endswith("/ledger") else None)
         with main_has(record):
-            code, out, err, _, _ = self.plan_run("", ledger)
+            own = "Wdrożenie: scalenie do main, CT 103 uruchamia z main-ro"  # check_forma wants the line, not a command
+            code, out, err, _, _ = self.plan_run(own, ledger)
             self.assertEqual(code, 0, err)
-            self.assertNotIn("Wdrożenie:", out)
+            self.assertIn("\n" + own + "\n", out)
             code, out, err, _, _ = self.plan_run(self.REST, {**ledger, **self.CHANGE})
             self.assertEqual(code, 0, err)
             self.assertIn("Wdrożenie: `ssh pve-op app-deploy spliit`; " + self.REST, out)
         with main_has(None):
-            code, _, err, _, _ = self.plan_run("", ledger)
+            code, _, err, _, _ = self.plan_run(own, ledger)
             self.assertEqual(code, 1)
             self.assertIn("ledger nie ma w policy.toml", err)
 
