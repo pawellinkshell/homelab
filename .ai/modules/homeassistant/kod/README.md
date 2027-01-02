@@ -757,7 +757,7 @@ Wartości pomiarów zdrowotnych (ciśnienie, waga, tętno, sen, aktywność) nie
 
 Huby lokalne mają certyfikaty z własnym podpisem. Skrypt zapamiętuje skrót certyfikatu przy parowaniu i przed każdym zapytaniem sprawdza, czy to ten sam hub; inny certyfikat = koniec, klucz nie wychodzi.
 
-**Systemy lokalne nie działają z CT 103 od 05.12.2026.** [Zapora agentów](../../../platform/engine/zapora-agentow/kod/README.md) celowo odrzuca z CT 103 połączenia z mostkiem Hue, DIRIGERĄ i robotami iRobot, więc ich parowanie i eksport kończą się błędem `Connection refused`. Systemy w chmurze działają dalej. Roboty ostatni raz odczytano 15.11.2026 ([HOM-2326](https://linear.app/pawel-linkshell-homelab/issue/HOM-2326)). Błąd `No route to host` znaczy co innego: urządzenia nie ma w sieci.
+**Systemy lokalne nie działają z CT 103 od 05.12.2026.** [Zapora agentów](../../../platform/engine/zapora-agentow/kod/README.md) celowo odrzuca z CT 103 połączenia z mostkiem Hue, DIRIGERĄ i robotami iRobot, więc ich eksport oraz parowanie Hue i DIRIGERY kończą się błędem `Connection refused`. `roomba-paruj` zaczyna od zapytania UDP i zgłasza „nie odpowiada na UDP 5678: śpi albo jest w innej sieci Wi-Fi”; z CT 103 ta podpowiedź myli, bo zapytanie odrzuca zapora. Systemy w chmurze działają dalej. Roboty ostatni raz odczytano 15.11.2026 ([HOM-2326](https://linear.app/pawel-linkshell-homelab/issue/HOM-2326)). Błąd `No route to host` znaczy co innego: urządzenia nie ma w sieci.
 
 ### Co musisz zrobić (raz na system)
 
