@@ -109,7 +109,6 @@ CHECKS = {  # kind: (required keys, optional keys) besides name and kind
     "containers": ({}, {"link": ANY, "ct": lambda v: v in SSH_CTS}),
     "wyoming": ({"port": PORT, "want": TEXT}, {}),
     "units": ({"unit": NAME}, {"oneshot": TRUE}),
-    "custom": ({"fn": NAME}, {}),
 }
 
 
@@ -134,7 +133,7 @@ OFFERS = {  # kind: (required keys, optional keys) besides name and kind
     "folder": ({"path": ABS, "mode": MODE, "format": TEXT}, {}),
     "file": (FILE, {}),
     "report": ({"path": ABS}, {}),
-    "job": ({"command": TEXT, "schedule": TEXT}, {}),
+    "job": ({"command": TEXT, "schedule": TEXT}, {"persistent": lambda v: type(v) is bool, "delay": INT}),
     "network": ({"network": NAME}, {}),
     "code": ({"path": OUT_FILE}, {}),
 }
@@ -184,7 +183,7 @@ def _list(errors, where, value):
     return value
 
 
-def _smoke(errors, where, smoke, manifest, functions, probe):
+def _smoke(errors, where, smoke, manifest, probe):
     smoke = _keys(errors, where, smoke, {}, {"checks": ANY, "known": ANY, "e2e": ANY, "dns": _re(r"[a-z0-9-]+\.home"),
                                          "gate": ANY, "login": ANY})
     names = []
@@ -201,8 +200,6 @@ def _smoke(errors, where, smoke, manifest, functions, probe):
         names.append(check.get("name"))
         if kind == "units" and len(manifest.get("targets") or []) != 1:
             errors.append(f"{at}: kind units needs a manifest with exactly one target")
-        if kind == "custom" and check.get("fn") not in functions:
-            errors.append(f"{at}: {SMOKE_PY} defines no check {check.get('fn')!r}")
         if kind == "json":
             rules = [k for k in ("is", "warn_from", "fail_above") if k in check]
             if len(rules) != ("field" in check):
@@ -516,7 +513,7 @@ def _contract(errors, root, unit, where, top, services):
             errors.append(f"{where}: render needs a non-empty needs, its script draws what the unit gets")
 
 
-def _owner(errors, root, owner, text, policy, functions, steps, seen):
+def _owner(errors, root, owner, text, policy, steps, seen):
     """(stack, data) of one owner folder; None when it cannot carry module.yaml."""
     where = f"{owner}/module.yaml"
     card = re.match(r"^---\n(.*?)\n---\n", _read(root, f"{owner}/card.md") or "", re.S)
@@ -548,7 +545,7 @@ def _owner(errors, root, owner, text, policy, functions, steps, seen):
     compose = _read(root, stosy.katalog(stack, root=root) + "/docker-compose.yml") if stacks else None
     services = (miniyaml.loads(compose or "") or {}).get("services") or {}
     if "smoke" in top:
-        _smoke(errors, f"{where}: smoke", top["smoke"], manifest, functions,
+        _smoke(errors, f"{where}: smoke", top["smoke"], manifest,
                isinstance(top.get("host_ops"), dict) and "probe" in top["host_ops"])
     deployable = bool(stacks) and stack in policy
     if deployable and "smoke" not in top:
@@ -602,15 +599,12 @@ def load(root=ROOT):
     try:
         toml = tomllib.loads(_read(root, POLICY))
         policy = set(toml["apps"]["stacks"]) | set(toml["deploy"]["components"])
-        # a check is a smoke.py function that takes no argument
-        functions = {n.name for n in ast.parse(_read(root, SMOKE_PY)).body
-                     if isinstance(n, ast.FunctionDef) and not n.args.args}
         steps = {n.replace("_", "-") for n in BEFORE_DEF.findall(_read(root, BACKUP_SH) or "")}
-    except (TypeError, KeyError, ValueError, SyntaxError) as e:
-        return owners, [f"module.yaml: cannot read {POLICY} or {SMOKE_PY} ({type(e).__name__}: {e})"]
+    except (TypeError, KeyError, ValueError) as e:
+        return owners, [f"module.yaml: cannot read {POLICY} ({type(e).__name__}: {e})"]
     for owner, text in found:
         try:
-            entry = _owner(errors, root, owner, text, policy, functions, steps, seen)
+            entry = _owner(errors, root, owner, text, policy, steps, seen)
         except TypeError as e:  # a list or mapping where one word belongs
             errors.append(f"{owner}/module.yaml: a value has the wrong shape ({e})")
             continue
@@ -1030,7 +1024,7 @@ def _resolve(root, unit, offer, errors, at):
             panel["readme"] = f"{unit}/{panel['readme']}"
         return {**(_resolve(root, unit, offer["address"], errors, at) if offer["address"] else {}), **panel}
     if kind == "job":
-        return {k: offer[k] for k in ("command", "schedule")}
+        return {k: offer[k] for k in ("command", "schedule", "persistent", "delay") if k in offer}
     if kind == "code":
         return {"path": f"{unit}/{offer['path']}"}
     if kind == "url":

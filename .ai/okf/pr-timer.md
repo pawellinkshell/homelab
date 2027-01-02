@@ -4,7 +4,7 @@ description: PR timer pr-powiadomienia in CT 103: conflict auto-merge, iPhone no
 domain: agent-factory
 code_refs: [.ai/platform/engine/pr-flow/kod/pr-powiadomienia, .ai/platform/engine/pr-flow/kod/pr-powiadomienia.timer, .ai/platform/engine/pr-flow/kod/pr-powiadomienia.service, .ai/platform/engine/pr-flow/kod/test_pr_powiadomienia.py]
 docs: [.ai/platform/standards/handoff/README.md]
-generated: {by: claude-code/homelab, at: 2027-01-01T00:38:29Z}
+generated: {by: claude-code/homelab, at: 2027-01-02T05:58:23Z}
 stale_after: "2027-02-21"
 ---
 # PR timer (pr-powiadomienia)
@@ -20,7 +20,7 @@ Part of [owner-loop](owner-loop.md) (what runs around the owner without a sessio
 - No review starts (K7, HOM-855): the old sweep, eval retries and K3–K6 switches are gone; `test_pr_powiadomienia.NoReviewStarts` checks the only `pr-review` call is the collect. Old `stan.json` keys `review`, `exit6` are dropped on the first run.
 - Draft → ready: an open non-Renovate draft whose head CI is green for `DRAFT_AFTER_MIN` (20) gets `gh pr ready` once per head SHA (`stan.json` `ready`), failure retried after `RETRY_MIN` (30). merge-guard only holds drafts at its entry gate.
 - `po-ci …` is a no-op, exit 0 (HOM-856): kept only for old pr-watch hook copies in other clones; nothing spawns it, a green draft waits for the draft sweep above. Each non-`--proba` run removes the waiter's leftovers `po-ci-*.lock` and `po-ci.log` from the state dir (log key `po_ci_removed`).
-- Collect (HOM-758, merge-guard executor's safety net): an open non-Renovate PR whose review status („Orca review”/„Orca review B”) is still pending „Recenzja trwa (przebieg <run8>)” gets `PR_REVIEW_IF_DONE=1 pr-review --result <run8>` (log `collect-<run8>.log`); running or limit-stopped → exit 10, asked next run; once per run (`stan.json` `collect`, 7 days), skipped when the ledger has the run or `ps` shows a collector; max 4 per run, error retried after 30 min, run deadline `RUN_BUDGET_S` 1500 s (HOM-728).
+- Collect (HOM-758, merge-guard executor's safety net): an open non-Renovate PR whose review status („Orca review”/„Orca review B”) is still pending „Recenzja trwa (przebieg <run8>)” gets `PR_REVIEW_IF_DONE=1 pr-review --result <run8>` (log `collect-<run8>.log`); running or limit-stopped → exit 10, asked next run; once per run (`stan.json` `collect`, 7 days), skipped when the ledger has the run or `ps` shows a collector; max 4 per run, error retried after 30 min, run deadline `RUN_BUDGET_S` 1500 s (HOM-728). The status scan before it reads at most `GH_TIMEOUT` 60 s per PR and stops once no collect could start any more (`RUN_BUDGET_S` − `COLLECT_TIMEOUT` = 900 s); `log.jsonl` then has `collect.scan: deadline` and the next run scans again (HOM-772).
 - File list for the class (`pr_klasa`): `gh --jq` lines split on `\n` only, file names may hold raw U+2028/U+2029/U+0085 (HOM-1196).
 - Owner merges (HOM-494): a merged PR with `Closes HOM-xx` and no `PR_MERGED` for pr+head SHA, merged 10 min–6 h ago → `PR_MERGED` (source `pr-powiadomienia`).
 - OKF merge driver: `git config merge.okf.driver "/usr/local/bin/pr-powiadomienia okf-merge %O %A %B"`.
