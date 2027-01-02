@@ -9,6 +9,7 @@ import datetime as dt
 import importlib.machinery
 import importlib.util
 import io
+import hashlib
 import json
 import os
 import subprocess
@@ -78,6 +79,28 @@ def finished_run(conclusion, at):
     return {"id": 7, "run_attempt": 1, "status": "completed", "conclusion": conclusion,
             "path": sources.CI_WORKFLOW,
             "updated_at": dt.datetime.fromtimestamp(at, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+
+
+class Stage2PR(PR):
+    """HOM-2335: a PR whose stage 2 is read the way Source.facts reads it: sources.checks_facts over
+    the saved result of the head. `save` writes it as etap2 does for a body; no finding = it passed."""
+
+    def __init__(self, number, directory):
+        super().__init__(number, "B")
+        self.dir = directory
+        self.add(Stage.CI, State.PASS, T0)
+
+    def save(self, *findings, checks=True, plan=False):
+        with open(os.path.join(self.dir, self.sha + ".json"), "w", encoding="utf-8") as f:
+            json.dump({"sha": self.sha, "ok": not findings, "findings": findings,
+                       "run_checks": {"ok": checks, "exit": 0 if checks else 1},
+                       "plan_wdrozenia": {"ok": plan},
+                       "body_sha256": hashlib.sha256(self.body.encode("utf-8")).hexdigest()}, f)
+
+    def facts(self, now):
+        f = super().facts(now)
+        return Facts(f.pr, f.sha, f.results + tuple(sources.checks_facts(self.dir, self.sha)[0]),
+                     f.running, url=f.url)
 
 
 class FakeSource:
@@ -1024,6 +1047,91 @@ class ClassesAB(Sandbox):
         pr.add(Stage.REVIEW_B, State.FAIL, self.now)
         self.tick(src, LIVE_ALL)
         self.assertEqual(self.tick(src, LIVE_ALL)[21]["rounds"], 1)
+
+    PLAN_GAP = "plan wdrożenia: brak etykieta `Wdrożenie:` występuje więcej niż raz; zostaw jedną"
+
+    def stage2_starts(self):
+        return [a for a in self.calls.spawns if a[1] == ex.ETAP2]
+
+    def test_hom2335_an_edited_body_recomputes_a_plan_only_fail_once(self):
+        """A1: one `etap2 <PR>` per (head, body), also over a restart; the reviews start after the PASS."""
+        pr = Stage2PR(21, self.dir)
+        pr.body += "\r\nWdrożenie: x"
+        pr.save(self.PLAN_GAP)
+        src = FakeSource([pr])
+        for _ in range(3):
+            row = self.tick(src, LIVE_ALL)[21]
+        self.assertEqual((row["action"], row["rounds"], self.stage2_starts()), ("WAIT_PUSH", 1, []))
+        pr.body += " ok"
+        for _ in range(3):  # the saved result stays as it was: a recompute that failed is not repeated
+            self.tick(src, LIVE_ALL)
+        self.assertEqual(self.stage2_starts(), [[sys.executable, ex.ETAP2, "21"]])
+        self.restart()
+        self.tick(src, LIVE_ALL)
+        self.assertEqual(len(self.stage2_starts()), 1)
+        pr.body += " 2"
+        self.tick(src, LIVE_ALL)
+        self.assertEqual((len(self.stage2_starts()), self.calls.reviews()), (2, []))
+        pr.save(plan=True)
+        self.tick(src, LIVE_ALL)
+        self.assertEqual((len(self.stage2_starts()), len(self.calls.reviews())), (2, 2))
+        self.assertIn("mg:21:%s:return" % HEAD, self.keys()["keys"])  # the round is not given back
+
+    def test_hom2335_a_review_stopped_by_the_plan_starts_again_after_the_recompute(self):
+        """A1: pr-review's own exit 8 for the failed stage 2 goes with the plan FAIL it repeats."""
+        self.calls.review = (8, "", "pr-review: stage 2 failed on the head")
+        pr = Stage2PR(21, self.dir)
+        pr.save(plan=True)
+        src = FakeSource([pr])
+        self.tick(src, LIVE_ALL)
+        pr.body += " wdrożenie"
+        pr.save(self.PLAN_GAP)  # pr-review read the plan again and it failed
+        self.tick(src, LIVE_ALL)
+        started = len(self.calls.reviews())
+        pr.body += " ok"
+        self.tick(src, LIVE_ALL)
+        pr.save(plan=True)
+        self.calls.review = (0, "started run %s for PR" % RUN, "")
+        self.tick(src, LIVE_ALL)
+        self.assertEqual((len(self.stage2_starts()), len(self.calls.reviews()) - started), (1, 2))
+
+    def test_hom2335_a_recompute_that_cannot_start_does_not_stop_the_tick(self):
+        pr = Stage2PR(21, self.dir)
+        pr.save(self.PLAN_GAP)
+        src = FakeSource([pr])
+        self.tick(src, LIVE_ALL)
+        pr.body += " ok"
+
+        def no_start(argv, log, env=None):
+            raise OSError("no process")
+        self.executor.spawn = no_start
+        self.assertEqual(self.tick(src, LIVE_ALL)[21]["action"], "WAIT_PUSH")
+        self.assertIn("no process", "\n".join(map(str, self.out)))
+
+    def test_hom2335_an_edited_body_keeps_a_fail_of_the_checks(self):
+        """A2: run_checks, K1-K3, model-prompt, also beside a plan gap: no recompute, the FAIL stays."""
+        for found, checks in ((["run_checks: x"], False), (["K1–K3: x"], True),
+                              (["run_checks: x", self.PLAN_GAP], False), (["K1–K3: x", self.PLAN_GAP], True),
+                              (["model-prompt: x", self.PLAN_GAP], True)):
+            with self.subTest(found):
+                self.restart()
+                pr = Stage2PR(21, self.dir)
+                pr.save(*found, checks=checks, plan=self.PLAN_GAP not in found)
+                src = FakeSource([pr])
+                self.tick(src, LIVE_ALL)
+                pr.body += " ok"
+                for _ in range(2):
+                    row = self.tick(src, LIVE_ALL)[21]
+                self.assertEqual((row["action"], self.calls.spawns, self.calls.reviews()), ("WAIT_PUSH", [], []))
+
+    def test_hom2335_no_recompute_outside_the_live_classes(self):
+        pr = Stage2PR(21, self.dir)
+        pr.save(self.PLAN_GAP)
+        src = FakeSource([pr])
+        self.tick(src)
+        pr.body += " ok"
+        self.tick(src)
+        self.assertEqual(self.calls.spawns, [])
 
     def test_a3_class_b_starts_both_reviewers_in_one_tick(self):
         pr = self.ready(21, "B")

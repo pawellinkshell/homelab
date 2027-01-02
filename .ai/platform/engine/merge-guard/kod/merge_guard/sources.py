@@ -547,7 +547,7 @@ def checks_facts(directory, sha, alive=pid_alive):
             at = os.path.getmtime(path)
         except OSError:
             continue
-        state, detail = State.UNKNOWN, "stage 2 worker error"
+        state, detail, plan_body = State.UNKNOWN, "stage 2 worker error", None
         if path.endswith(".json"):
             try:
                 with open(path, encoding="utf-8") as f:
@@ -561,9 +561,10 @@ def checks_facts(directory, sha, alive=pid_alive):
                 elif (res.get("run_checks") or {}).get("exit") != "timeout":
                     state = State.FAIL
                 detail = "; ".join(map(str, res.get("findings") or []))[:200]
+                plan_body = res.get("body_sha256") if state == State.FAIL and plan_only(res) else None
             except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
                 detail = "unreadable stage 2 result: %s" % e
-        return [Result(sha, Stage.CHECKS, state, at, detail=detail)], False
+        return [Result(sha, Stage.CHECKS, state, at, detail=detail, plan_body=plan_body)], False
     return [], False
 
 
@@ -578,6 +579,7 @@ EVAL_STATES = {"przeszla": (State.PASS, False), "niepotrzebna": (State.PASS, Fal
 EVAL_BEHIND = re.compile(r"head [0-9a-f]{7,40} does not contain origin/main \(\d+ commit\(s\) behind\)"
                          r"[^;]*$")
 STAGE2_BEHIND = "model-prompt: "  # etap2.podsumuj's finding for the same case
+STAGE2_PLAN = "plan wdrożenia: "  # etap2.podsumuj's finding of a deploy plan
 
 
 def behind_only(res):
@@ -585,6 +587,13 @@ def behind_only(res):
     found = res.get("findings") or []
     return (len(found) == 1 and str(found[0]).startswith(STAGE2_BEHIND)
             and (res.get("model_prompt") or {}).get("zawiera_main") is False)
+
+
+def plan_only(res):
+    """HOM-2335: a stage 2 result whose one finding is the deploy plan, the part read from the PR body."""
+    found = res.get("findings") or []
+    return (len(found) == 1 and str(found[0]).startswith(STAGE2_PLAN)
+            and (res.get("run_checks") or {}).get("ok") is True)
 
 
 def eval_fact(stan, opis=""):

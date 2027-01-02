@@ -4,7 +4,7 @@ description: merge-guard, the PR dispatcher in CT 103 (target architecture after
 domain: agent-factory
 code_refs: [.ai/platform/engine/merge-guard/kod/**]
 docs: [.ai/platform/engine/merge-guard/kod/README.md]
-generated: {by: claude-code/homelab, at: 2027-01-02T07:54:12Z}
+generated: {by: claude-code/homelab, at: 2027-01-02T11:56:00Z}
 stale_after: "2027-03-01"
 ---
 # merge-guard (HOM-811 … HOM-888)
@@ -35,7 +35,7 @@ Related: [merge-guard-executor](merge-guard-executor.md) (actions, keys, merge, 
 - Smoke: stack `merge-guard` in `.ai/platform/services/smoke/kod/smoke.py` (`usluga_lokalna`): `merge-guard.service`, `merge-guard-ui.service`, `merge-guard-rundy.service`; no unit file = SKIP, installed and not active = FAIL.
 - Label cleanup (HOM-816, one-time, owner): `merge_guard/cleanup_labels.py [--dry-run | --apply]` deletes GitHub labels `obszar:*`; exit 0 done, 1 a label left, 2 usage/no gh, 3 list not read; nothing imports it (test).
 - The PR's issue (HOM-1947) is `Closes HOM-n` of the body, the first `HOM-n` of the title (then body) only without it; the reviewers get that issue's text.
-- `pr-review` exit 8 (no review run) stays a FAIL; the check title and comment name the cause. A failed stage 2 spends a fix round (HOM-1947: uncounted, a broken head could return without end). A form stop (stderr `pr-review: PR #n breaks form rules`, HOM-2222) spends none while it is the only FAIL of the head (`engine.form_only`): return key `:return-form`, rows in the comment, one attempt per (head SHA, PR body) — an edited body drops the result and its keys (`Executor.augment`) and the review starts again.
+- `pr-review` exit 8 (no review run) stays a FAIL; the check title and comment name the cause. A failed stage 2 spends a fix round (HOM-1947: uncounted, a broken head could return without end). A form stop (stderr `pr-review: PR #n breaks form rules`, HOM-2222) spends none while it is the only FAIL of the head (`engine.form_only`): return key `:return-form`, rows in the comment, one attempt per (head SHA, PR body) — an edited body drops the result and its keys (`Executor.augment`) and the review starts again. A stage 2 FAIL whose one finding is the deploy plan (HOM-2335, `sources.plan_only`): an edited body starts `etap2` once per (head SHA, PR body); it keeps the saved `run_checks` and K1-K3, so a FAIL from those stays (card merge-guard-executor).
 
 ## Do
 - Logs: `journalctl -u merge-guard.service`; `/var/lib/merge-guard/decisions.jsonl`, `state.json`, `report.json`, `executor.json`. Fuse: README „Bezpiecznik `SHADOW_MODE=all`”.

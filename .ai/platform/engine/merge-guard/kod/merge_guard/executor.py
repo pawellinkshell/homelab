@@ -435,12 +435,33 @@ class Executor:
         self._save()
 
     # ---------- facts ----------
+    def _plan_retry(self, facts, body):
+        """HOM-2335: the head's stage 2 failed only on the deploy plan of another body: start etap2,
+        which keeps its saved checks and reads the plan again. One start per (head, body), its key on
+        disk first. Returns whether it is this body's turn."""
+        now = hashlib.sha256(body.encode("utf-8")).hexdigest()  # etap2.body_hash
+        key = "mg:%d:%s:plan:%s" % (facts.pr, facts.sha, now[:16])
+        if key in self.state["keys"] or not any(
+                r.sha == facts.sha and r.stage == Stage.CHECKS and r.plan_body not in (None, now)
+                for r in facts.results):
+            return False
+        # the outcome is none of the watchdog's: a recompute that left no trace keeps the FAIL
+        self._mark(key, facts, Stage.CHECKS, Action.RETRY, "plan", "edited PR body")
+        try:
+            self._start_checks(facts)
+        except (OSError, subprocess.SubprocessError) as e:
+            self.out("merge-guard: plan of PR #%d not recomputed: %s" % (facts.pr, str(e)[:200]))
+        return True
+
     def _form_retry(self, facts, body):
         """HOM-2222: an edited body undoes the head's form FAIL, so the stage starts again: one
-        attempt per (head, body). Returns whether anything was dropped."""
+        attempt per (head, body). With _plan_retry also a review start that the failed stage 2
+        stopped. Returns whether anything was dropped."""
+        plan = self._plan_retry(facts, body)
         stale = [r for r in self.state["results"]
                  if r.get("pr") == facts.pr and r.get("sha") == facts.sha
-                 and r.get("body") not in (None, body_hash(body))]
+                 and (r.get("body") not in (None, body_hash(body))
+                      or plan and (r.get("detail") or "").startswith(PREFLIGHT_DETAIL))]
         if not stale:
             return False
         self.state["results"] = [r for r in self.state["results"] if r not in stale]

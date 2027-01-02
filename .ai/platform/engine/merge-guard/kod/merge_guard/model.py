@@ -85,6 +85,7 @@ class Result:
     needs_eval: Optional[bool] = None    # INTAKE only: the PR changes model-prompt paths
     docs_only: Optional[bool] = None     # INTAKE only: automerge.docs_only, no model review (D5)
     detail: str = ""
+    plan_body: Optional[str] = None      # CHECKS only: the SHA-256 of the PR body whose deploy plan is the one failure
 
     @property
     def run_limit(self):
