@@ -112,7 +112,7 @@ events:
 # Which offer (provides) meets which need of a module (HOM-2145); the order of `offers` is the order in the daily report.
 bindings:
   - {need: poczta/wrzutnia-dokumentow, offer: paperless/wrzutnia-poczty}
-  - {need: poczta/sekcje-raportu, offers: [paperless/terminy, firefly/dokumenty, firefly/uzgodnienie]}
+  - {need: poczta/sekcje-raportu, offers: [paperless/raport-terminy, firefly/dokumenty, firefly/uzgodnienie]}
 cycles:
   - name: documents-finance
     events: [paperless.receipt.read, finance.transaction.matched]

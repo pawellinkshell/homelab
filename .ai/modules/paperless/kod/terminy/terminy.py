@@ -646,7 +646,7 @@ def publish(s):
 
 
 def report_section(s):
-    """The deadlines as a section of a daily report: the offer `terminy` in module.yaml. The time is that of
+    """The deadlines as a section of a daily report: the offer `raport-terminy` in module.yaml. The time is that of
     the last successful pass, so a reader can tell an old section. Whoever shows it knows only these fields."""
     lines = s.get("raport") or []
     return {"schema": 1, "ts": s.get("ts") or 0, "max_age": SECTION_MAX_AGE, "title": "Terminy z dokumentów",

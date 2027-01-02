@@ -2,8 +2,8 @@
  "sekcje-raportu": [
   {
    "unit": "modules/paperless",
-   "offer": "terminy",
-   "path": "/sekcje/paperless-terminy/terminy.json"
+   "offer": "raport-terminy",
+   "path": "/sekcje/paperless-raport-terminy/terminy.json"
   },
   {
    "unit": "modules/firefly",

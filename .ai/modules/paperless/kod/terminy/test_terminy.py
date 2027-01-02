@@ -454,7 +454,7 @@ class Krok(unittest.TestCase):
         t.krok(self.now + 1200, api)
         self.assertNotIn("error", self.published())
 
-    def test_report_section(self):   # HOM-2144: the offer `terminy`, read by the daily report
+    def test_report_section(self):   # HOM-2144: the offer `raport-terminy`, read by the daily report
         t.krok(self.now, FakeApi([doc(1, FAKTURA)]))
         with open(os.path.join(self.tmp.name, "raport", "terminy.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f), t.report_section(self._stan()))

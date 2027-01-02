@@ -3,6 +3,6 @@ services:
   odsiew:
     volumes:
       - "/mnt/crucial/dokumenty/consume/poczta:/dokumenty:rw"
-      - "/opt/paperless/stan/raport:/sekcje/paperless-terminy:ro"
+      - "/opt/paperless/stan/raport:/sekcje/paperless-raport-terminy:ro"
       - "/opt/firefly/stan/raport:/sekcje/firefly-dokumenty:ro"
       - "/opt/firefly/stan/paragony/raport:/sekcje/firefly-uzgodnienie:ro"
