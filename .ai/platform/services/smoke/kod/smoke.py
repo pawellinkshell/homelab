@@ -3,16 +3,16 @@
 
 Usage (from CT 103 or any LAN host, read-only, stdlib only):
     python3 .ai/platform/services/smoke/kod/smoke.py              # every stack
-    python3 .ai/platform/services/smoke/kod/smoke.py immich adguard
+    python3 .ai/platform/services/smoke/kod/smoke.py adguard bramka
     python3 .ai/platform/services/smoke/kod/smoke.py --list
-    python3 .ai/platform/services/smoke/kod/smoke.py --json paperless
+    python3 .ai/platform/services/smoke/kod/smoke.py --json adguard
     python3 .ai/platform/services/smoke/kod/smoke.py --zapisz /var/lib/claude-usage/smoke.json   # Homepage tile
 
 Every app check goes through the agent read-only gate on CT 101 (HOM-247): health paths via
 port 8200 `/zdrowie/<app>` (no credentials), data reads via the per-service gate ports with the
 agent token. CT 103/104 may reach apps only that way once the egress firewall is on
-(.ai/platform/engine/zapora-agentow/kod). Direct exceptions: DNS (AdGuard, router), Paperless MCP :8130
-and the stack `logowanie` (HOM-642): login tests of the agent-e2e accounts straight to the app ports
+(.ai/platform/engine/zapora-agentow/kod). Direct exceptions: DNS (AdGuard, router), `http` checks of
+a module.yaml and the stack `logowanie` (HOM-642): login tests of the agent-e2e accounts straight to the app ports
 103.fw opens; a closed port or a missing password file is SKIP.
 
 Each check is PASS, FAIL, SKIP or WARN. WARN = a state of the whole host (CT 101 disk or
@@ -24,11 +24,12 @@ deployed yet, skips all its checks; a FAIL of a check listed under "oczekiwane" 
 check -> reason) is shown as SKIP). The stack `przegladarka` comes from e2e.py (HOM-256). Exit code: 0 no FAIL, 1 at least one FAIL,
 2 bad usage. Nothing is written to any service (the agent gate checks send write requests
 that the gate must refuse, aimed at nonexistent objects; a login test only logs in, reads the
-account's own page and, for Immich, logs out).
+account's own page and, where that opens a session, logs out).
 """
 import argparse
 import base64
 import datetime as dt
+import functools
 import json
 import os
 import random
@@ -48,6 +49,8 @@ BRAMKA_HOST = "192.168.51.25"    # CT 108 bramka: agent read-only gate (HOM-309)
 ADGUARD = "192.168.51.13"
 ROUTER = "192.168.51.1"
 ZDROWIE = f"http://{BRAMKA_HOST}:8200/zdrowie"   # gate health paths, one per app (.ai/platform/engine/bramka/kod/Caddyfile)
+# CT of a check in moduly.json -> (address, ssh alias of its Docker); None = SMOKE_SSH_HOST, no alias = no shell for smoke.
+CTS = {"101": (APPS, None), "109": ("192.168.51.26", "krytyczne"), "110": ("192.168.51.27", None)}
 TIMEOUT = 10
 TOKEN_DIR = os.path.expanduser(os.environ.get("SMOKE_TOKEN_DIR", "~/.config/homelab"))
 # Agent token of the read-only gate (CLAUDE.md „Secrets”). The file holds only the token.
@@ -73,11 +76,11 @@ class Warn(Exception):
 
 # --- helpers -------------------------------------------------------------------------------
 
-def http(url, headers=None, limit=65536, method="GET", data=None, cookies=None):
+def http(url, headers=None, limit=65536, method="GET", data=None, cookies=None, show=None):
     """Request without following redirects. Returns (status, headers, body bytes up to `limit`).
     Methods other than GET are sent only to the agent gate (bramka_*), which must refuse them,
     and as the login request of a login test (logowanie_*, HOM-642). `cookies` (a dict) is sent
-    and updated from every Set-Cookie of the answer."""
+    and updated from every Set-Cookie of the answer. `show` stands for the URL in an error."""
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *a, **k):
             return None
@@ -94,7 +97,7 @@ def http(url, headers=None, limit=65536, method="GET", data=None, cookies=None):
         keep_cookies(cookies, e.headers)
         return e.code, dict(e.headers or {}), e.read(limit) if e.fp else b""
     except (OSError, ValueError) as e:
-        raise NoConnection(f"{url}: brak połączenia ({type(e).__name__}: {str(e)[:80]})")
+        raise NoConnection(f"{show or url}: brak połączenia ({type(e).__name__}: {str(e)[:80]})")
 
 
 def keep_cookies(jar, headers):
@@ -111,13 +114,13 @@ def expect(status, want, url):
         raise Fail(f"{url}: HTTP {status}, oczekiwano {want}{hint}")
 
 
-def get_json(url, headers=None):
-    status, _, body = http(url, headers, limit=2_000_000)
-    expect(status, 200, url)
+def get_json(url, headers=None, show=None):
+    status, _, body = http(url, headers, limit=2_000_000, show=show)
+    expect(status, 200, show or url)
     try:
         return json.loads(body)
     except ValueError:
-        raise Fail(f"{url}: odpowiedź nie jest JSON")
+        raise Fail(f"{show or url}: odpowiedź nie jest JSON")
 
 
 def token(service):
@@ -223,10 +226,13 @@ def _parse_a(data, qid):
 # Each check returns a short detail string on PASS, raises Fail or Skip otherwise.
 
 def adguard_home_name():
-    a = dns_query(ADGUARD, "immich.home")
-    if a != [APPS]:
-        raise Fail(f"immich.home w AdGuardzie = {a or 'brak'}, oczekiwano {APPS}")
-    return f"immich.home → {APPS}"
+    """Every `smoke.dns` name of the contracts gives CT 101 in AdGuard."""
+    names = [m["dns"] for m in MODULY.values() if "dns" in m]
+    for name in names:
+        a = dns_query(ADGUARD, name)
+        if a != [APPS]:
+            raise Fail(f"{name} w AdGuardzie = {a or 'brak'}, oczekiwano {APPS}")
+    return f"{', '.join(names)} → {APPS}"
 
 
 def adguard_external():
@@ -243,123 +249,80 @@ def router_same_answer():
     return f"pve.home zgodne w AdGuardzie i routerze ({a[0]})"
 
 
-def homepage_page():
-    url = f"{ZDROWIE}/homepage"
-    status, _, body = http(url)
-    expect(status, 200, url)
-    # gethomepage's own meta description: another app on port 3000 would not have it
-    if b"A highly customizable homepage" not in body:
-        raise Fail(f"{url}: to nie jest strona Homepage")
-    return "panel odpowiada stroną"
+def pole_json(c):
+    """Kind `json`: one field of a JSON health answer (`field`: `key`, or `object.key`) against one
+    rule: `is` (else FAIL), `warn_from` (WARN from that value up) or `fail_above`. No field: a
+    non-empty object. A missing or empty object is SKIP (an older version, or no fresh reading);
+    a missing key in it is a FAIL."""
+    def check():
+        url = f"{ZDROWIE}/{c['path']}"
+        doc = get_json(url)
+        if "field" not in c:
+            if not isinstance(doc, dict) or not doc:
+                raise Fail(f"{url}: pusta odpowiedź albo nie obiekt JSON")
+            return f"{len(doc)} pól"
+        parent, _, leaf = c["field"].rpartition(".")
+        if parent:
+            doc = doc.get(parent) if isinstance(doc, dict) else None
+            if not doc:
+                raise Skip(f"{url}: brak {parent} (stara wersja albo brak świeżego odczytu)")
+        value = doc.get(leaf) if isinstance(doc, dict) else None
+        if "is" in c:
+            if value != c["is"]:
+                raise Fail(f"{url}: {c['field']} to nie „{c['is']}”")
+            return f"{c['field']}: {value}"
+        about = ", ".join(f"{k}: {v}" for k, v in doc.items() if not isinstance(v, (dict, list)))[:200] \
+            if parent and isinstance(doc, dict) else f"{leaf}: {value}"
+        hint = f" ({c['hint']})" if "hint" in c else ""
+        if type(value) not in (int, float):
+            raise Fail(f"{url}: {c['field']} nie jest liczbą; {about}{hint}")
+        if "warn_from" in c and value >= c["warn_from"]:
+            raise Warn(f"{c['field']}: {value}, próg {c['warn_from']}; {about}{hint}")
+        if "fail_above" in c and value > c["fail_above"]:
+            raise Fail(f"{url}: {c['field']}: {value}, limit {c['fail_above']}; {about}{hint}")
+        return about
+    return check
 
 
-def homepage_hoststats():
-    s = get_json(f"{ZDROWIE}/hoststats")
-    if not isinstance(s, dict) or not s:
-        raise Fail("hoststats /api/summary: puste podsumowanie")
-    return f"hoststats: {len(s)} pól podsumowania"
-
-
-CT101_DISK_WARN = 85  # % (HOM-249), the same threshold as hoststats
-
-
-def homepage_dysk():
-    s = get_json(f"{ZDROWIE}/hoststats")
-    d = s.get("dysk_ct101") if isinstance(s, dict) else None
-    if not d:
-        raise Skip("hoststats bez pola dysk_ct101 (stara wersja?)")
-    if d["procent"] >= CT101_DISK_WARN:
-        raise Warn(f"dysk CT 101 zajęty w {d['procent']} % (wolne {d['wolne_gb']} GB), "
-                   f"próg {CT101_DISK_WARN} %: .ai/infra/compute/docker/kod/README.md")
-    return f"{d['procent']} % zajęte, wolne {d['wolne_gb']} GB"
-
-
-CT101_MEM_WARN = 85  # % (HOM-358), the same threshold as hoststats
-
-
-def homepage_pamiec():
-    s = get_json(f"{ZDROWIE}/hoststats")
-    if not isinstance(s, dict) or "pamiec_ct101" not in s:
-        raise Skip("hoststats bez pola pamiec_ct101 (stara wersja?)")
-    m = s["pamiec_ct101"]
-    if not m:
-        raise Skip("hoststats: brak świeżego odczytu pamięci CT 101 z PVE")
-    if m["procent"] >= CT101_MEM_WARN:
-        raise Warn(f"pamięć CT 101 zajęta w {m['procent']} % ({m['uzyte_gib']} z {m['limit_gib']} GiB), "
-                   f"próg {CT101_MEM_WARN} %: .ai/infra/compute/docker/kod/README.md")
-    return f"{m['procent']} % zajęte ({m['uzyte_gib']} z {m['limit_gib']} GiB)"
-
-
-STAN_MAX_AGE = 10 * 60  # s; hoststats copies CT 101 state files every minute (HOM-367)
-
-
-def homepage_stan():
-    s = get_json(f"{ZDROWIE}/hoststats")
-    if not isinstance(s, dict) or not s.get("kopia_stanu"):
-        raise Skip("hoststats bez kopii plików stanu z CT 101 (stara wersja?)")
-    k = s["kopia_stanu"]
-    if k.get("wiek_s") is None or k["wiek_s"] > STAN_MAX_AGE:
-        raise Fail(f"pliki stanu z CT 101 nieświeże (wiek {k.get('wiek_s')} s, błąd: {k.get('blad') or 'brak'}); "
-                   "metryki-stan w CT 101: .ai/modules/metryki/kod/README.md")
-    return f"kopia sprzed {k['wiek_s']} s"
-
-
-def immich_ping():
-    if get_json(f"{ZDROWIE}/immich").get("res") != "pong":
-        raise Fail("Immich /api/server/ping: brak „pong”")
-    return "serwer odpowiada"
-
-
-def immich_asset():
-    auth = bramka_auth()
-    aid = known("immich", "asset_id")
-    out = []
-    for kind, path in (("miniatura", "thumbnail"), ("oryginał", "original")):
-        url = f"http://{BRAMKA_HOST}:{BRAMKA['immich'][0]}/api/assets/{urllib.parse.quote(aid)}/{path}"
-        status, h, body = http(url, {**auth, "Range": "bytes=0-65535"}, limit=65536)
-        expect(status, (200, 206), url.replace(aid, "<id>"))
-        if not body:
-            raise Fail(f"Immich {kind}: pusta odpowiedź")
-        out.append(f"{kind} {len(body)} B")
-    return ", ".join(out)
-
-
-def paperless_api():
-    url = f"{ZDROWIE}/paperless"
-    status, _, _ = http(url)
-    expect(status, (200, 302, 401, 403), url)
-    return f"API odpowiada (HTTP {status} bez logowania)"
-
-
-def paperless_search():
-    auth = bramka_auth()
-    q = known("paperless", "query")
-    url = f"http://{BRAMKA_HOST}:{BRAMKA['paperless'][0]}/api/documents/?page_size=1&query=" + urllib.parse.quote(q)
-    n = get_json(url, auth).get("count", 0)
-    if not n:
-        raise Fail(f"wyszukiwanie „{q}”: 0 dokumentów")
-    return f"wyszukiwanie „{q}”: {n} dok."
+def odczyt_bramki(stack, c):
+    """Kind `gate-read`: reads of known objects through the stack's gate port. `{name}` in a path is
+    an object from smoke.known; an error shows the path from the contract, not the object's id."""
+    def check():
+        auth, out = bramka_auth(), []
+        base = f"http://{BRAMKA_HOST}:{MODULY[stack]['e2e']['port']}"
+        for path in c["paths"]:
+            url = base + re.sub(r"\{(\w+)\}", lambda m: urllib.parse.quote(known(stack, m[1])), path)
+            if "count" in c:
+                n = get_json(url, auth, show=base + path).get(c["count"], 0)
+                if not n:
+                    raise Fail(f"{base}{path}: {c['count']} = 0")
+                out.append(f"{c['count']} {n}")
+                continue
+            status, _, body = http(url, {**auth, "Range": f"bytes=0-{c['bytes'] - 1}"}, limit=c["bytes"], show=base + path)
+            expect(status, (200, 206), base + path)
+            if not body:
+                raise Fail(f"{base}{path}: pusta odpowiedź")
+            out.append(f"{path.rsplit('/', 1)[-1]} {len(body)} B")
+        return ", ".join(out)
+    return check
 
 
 # Agent read-only gate (HOM-233). One port per service; the gate adds the read-only credential.
-BRAMKA = {"immich": (8201, "/api/users/me"), "paperless": (8202, "/api/documents/?page_size=1"),
-          "pve": (8203, "/api2/json/version"), "homeassistant": (8204, "/api/config")}
-BRAMKA_MARK = "Bramka podglądu".encode()
+# {service: (port, read path, writes, search)}: PVE here, the rest from `smoke.gate` of the contracts.
 # Write probes: a nonexistent object or an invalid body, so even a gate that let them through
 # would change nothing. The gate must answer 403 itself (its text in the body).
-BRAMKA_ZAPIS = {
-    "immich": [("DELETE", "/api/albums/00000000-0000-0000-0000-000000000000", None),
-               ("POST", "/api/albums", b"{}"),
-               ("PATCH", "/api/assets/00000000-0000-0000-0000-000000000000", b"{}")],
-    "paperless": [("DELETE", "/api/documents/0/", None), ("POST", "/api/tags/", b"{}"),
-                  ("PATCH", "/api/documents/0/", b"{}")],
-    "pve": [("DELETE", "/api2/json/nodes/pve/lxc/999999", None),
-            ("POST", "/api2/json/nodes/pve/lxc/999999/status/start", b""),
-            ("PUT", "/api2/json/nodes/pve/lxc/999999/config", b"")],
-    "homeassistant": [("POST", "/api/services/zz_bramka/test", b"{}"),
-                      ("DELETE", "/api/states/zz_bramka.test", None),
-                      ("POST", "/api/events/zz_bramka_test", b"{}")],
-}
+BRAMKA = {"pve": (8203, "/api2/json/version",
+                  [("DELETE", "/api2/json/nodes/pve/lxc/999999", None),
+                   ("POST", "/api2/json/nodes/pve/lxc/999999/status/start", b""),
+                   ("PUT", "/api2/json/nodes/pve/lxc/999999/config", b"")], None)}
+for _stack, _m in MODULY.items():
+    if "gate" in _m:
+        _g = _m["gate"]
+        BRAMKA[_stack] = (_m["e2e"]["port"], _g["read"],
+                          [(w["method"], w["path"], w["body"].encode() if "body" in w else None) for w in _g["writes"]],
+                          _g.get("search"))
+BRAMKA = dict(sorted(BRAMKA.items(), key=lambda kv: kv[1][0]))
+BRAMKA_MARK = "Bramka podglądu".encode()
 
 
 def bramka_auth():
@@ -367,7 +330,7 @@ def bramka_auth():
 
 
 def bramka_bez_tokenu():
-    port, path = BRAMKA["immich"]
+    port, path, *_ = next(iter(BRAMKA.values()))
     url = f"http://{BRAMKA_HOST}:{port}{path}"
     status, _, body = http(url)
     expect(status, 401, url)
@@ -378,7 +341,7 @@ def bramka_bez_tokenu():
 
 def bramka_odczyt(service):
     def check():
-        port, path = BRAMKA[service]
+        port, path, *_ = BRAMKA[service]
         url = f"http://{BRAMKA_HOST}:{port}{path}"
         status, _, body = http(url, bramka_auth())
         if status == 503 and BRAMKA_MARK in body:
@@ -390,26 +353,29 @@ def bramka_odczyt(service):
 
 def bramka_zapis(service):
     def check():
-        port, _ = BRAMKA[service]
+        port, _, zapisy, _ = BRAMKA[service]
         auth = {**bramka_auth(), "Content-Type": "application/json"}
-        for method, path, data in BRAMKA_ZAPIS[service]:
+        for method, path, data in zapisy:
             url = f"http://{BRAMKA_HOST}:{port}{path}"
             status, _, body = http(url, auth, method=method, data=data)
             if status != 403 or BRAMKA_MARK not in body:
                 raise Fail(f"{method} {url}: HTTP {status}, oczekiwano 403 od bramki")
-        return f"{len(BRAMKA_ZAPIS[service])} próby zapisu → 403"
+        return f"{len(zapisy)} próby zapisu → 403"
     return check
 
 
-def bramka_wyszukiwanie():
-    port, _ = BRAMKA["immich"]
-    url = f"http://{BRAMKA_HOST}:{port}/api/search/metadata"
-    status, _, body = http(url, {**bramka_auth(), "Content-Type": "application/json"},
-                           method="POST", data=b'{"size": 1}')
-    if status == 503 and BRAMKA_MARK in body:
-        raise Skip("bramka nie ma jeszcze klucza Immicha (CT 108 /etc/bramka/bramka.env)")
-    expect(status, 200, url)
-    return "POST /api/search/metadata przepuszczony (lista odczytów)"
+def bramka_wyszukiwanie(service):
+    """A search sent as POST is a read, so the gate must let it through."""
+    def check():
+        port, _, _, search = BRAMKA[service]
+        url = f"http://{BRAMKA_HOST}:{port}{search['path']}"
+        status, _, body = http(url, {**bramka_auth(), "Content-Type": "application/json"},
+                               method="POST", data=search["body"].encode())
+        if status == 503 and BRAMKA_MARK in body:
+            raise Skip(f"bramka nie ma jeszcze danych logowania do {service} (CT 108 /etc/bramka/bramka.env)")
+        expect(status, 200, url)
+        return f"POST {search['path']} przepuszczony (lista odczytów)"
+    return check
 
 
 # HA admin allow-list (HOM-354): the gate's only write door, :8206, CT 103 only. Smoke reads the
@@ -498,70 +464,48 @@ def ha_admin_dozwolone():
     return f"light.turn_on brightness_pct: HTTP {status}, bramka przepuściła"
 
 
-def firefly_login():
-    url = f"{ZDROWIE}/firefly"
-    status, _, body = http(url)
-    expect(status, 200, url)
-    # Laravel login form: the page renders only when the app, its config and sessions work
-    if b'name="_token"' not in body or b'name="password"' not in body:
-        raise Fail(f"{url}: brak formularza logowania")
-    return "formularz logowania"
-
-
-def firefly_api():
-    # No token: Firefly API tokens are full access. A JSON 401 shows the API, its router and
-    # the auth layer answer (an error page or a proxy failure gives HTML or 5xx).
-    url = f"{ZDROWIE}/firefly-api"
-    status, h, body = http(url, {"Accept": "application/vnd.api+json"})
-    expect(status, 401, url)
-    if "json" not in str(h.get("Content-Type", "")):
-        raise Fail(f"{url}: odpowiedź nie jest JSON")
-    return "API odpowiada (401 JSON bez tokenu)"
-
-
-def poczta_webmail():
-    url = f"{ZDROWIE}/poczta"
-    status, _, body = http(url)
-    expect(status, 200, url)
-    if b"roundcube" not in body.lower():
-        raise Fail(f"{url}: strona bez Roundcube")
-    return "Roundcube odpowiada"
-
-
-def poczta_imap():
-    """HOM-316: Dovecot has no port outside the Docker network (and must not get one), so the
-    check runs inside it: `doveadm mailbox list` as the webmail user through ssh docker (the
-    path of the weekly cleanup). It needs no password: the user name is the first field of
-    webmail.passwd and the hash is never read."""
-    cmd = ("U=$(cut -d: -f1 /opt/poczta/webmail/sekrety/webmail.passwd | head -1); "
-           "test -n \"$U\" && docker exec poczta-dovecot doveadm mailbox list -u \"$U\"")
-    if CT101.endswith("-op"):  # HOM-625: the same check from ct101-op's closed list
-        cmd = "sonda poczta"
-    try:
-        r = subprocess.run(["ssh", CT101, cmd], capture_output=True, text=True, timeout=TIMEOUT * 3)
-    except (OSError, subprocess.TimeoutExpired) as e:
-        raise Fail(f"ssh {CT101}: {type(e).__name__}")
-    if r.returncode != 0:
-        raise Fail(f"Dovecot: doveadm mailbox list zakończone kodem {r.returncode}: {r.stderr.strip()[:120]}")
-    folders = [x for x in r.stdout.splitlines() if x.strip()]
-    if "INBOX" not in folders:
-        raise Fail(f"Dovecot: lista folderów bez INBOX ({len(folders)} pozycji)")
-    return f"Dovecot widzi {len(folders)} folderów"
-
-
-def simple(url, want_body=None, want_status=200):
+def sonda(stack):
+    """HOM-316, kind `probe`: a mail server without a port outside its Docker network, asked from
+    inside by ct101-op (`host_ops.probe` of the module: it lists the folders of the first account).
+    It always goes through ct101-op's closed list, also when SMOKE_SSH_HOST is the full key."""
+    host = os.environ.get("CT101_OP_HOST", "docker-op")
     def check():
-        status, _, body = http(url)
+        try:
+            r = subprocess.run(["ssh", host, f"sonda {stack}"], capture_output=True, text=True, timeout=TIMEOUT * 3)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise Fail(f"ssh {host}: {type(e).__name__}")
+        if r.returncode != 0:
+            raise Fail(f"sonda {stack} zakończona kodem {r.returncode}: {r.stderr.strip()[:120]}")
+        folders = [x for x in r.stdout.splitlines() if x.strip()]
+        # shortcut: `host_ops.probe` knows only dovecot; a second probe kind needs its own rule here
+        if "INBOX" not in folders:
+            raise Fail(f"sonda {stack}: lista folderów bez INBOX ({len(folders)} pozycji)")
+        return f"serwer poczty widzi {len(folders)} folderów"
+    return check
+
+
+def simple(url, want_body=None, want_status=200, ignore_case=False, accept=None, want_json=False):
+    """`want_body`: bytes, or a list of them (all must appear). `want_status`: one or a tuple."""
+    wants = [want_body] if isinstance(want_body, bytes) else want_body or []
+
+    def check():
+        status, h, body = http(url, {"Accept": accept} if accept else None)
         expect(status, want_status, url)
-        if want_body is not None and want_body not in body:
-            raise Fail(f"{url}: brak „{want_body.decode()}” w odpowiedzi")
+        if want_json and "json" not in str(h.get("Content-Type", "")):
+            raise Fail(f"{url}: odpowiedź nie jest JSON")
+        seen = body.lower() if ignore_case else body
+        for want in wants:
+            if (want.lower() if ignore_case else want) not in seen:
+                raise Fail(f"{url}: brak „{want.decode()}” w odpowiedzi")
         return f"HTTP {status}"
     return check
 
 
-def langfuse_health():
-    # HOM-519: direct to CT 110 like langfuse-import (LAN only, no gate route); "OK" = web up and DB reachable.
-    return simple("http://192.168.51.27:3000/api/public/health", b'"OK"')()
+def pominiety(why):
+    """Kind `skip`: nothing of the stack could be checked from here."""
+    def check():
+        raise Skip(why)
+    return check
 
 
 # --- login tests of the agent-e2e accounts (HOM-642, variant A) ---------------------------------
@@ -569,11 +513,9 @@ def langfuse_health():
 # own start page, never the owner's data (owner 21.12). Password: TOKEN_DIR/e2e/<app>.haslo,
 # never in a result. The stack `logowanie` is no deployable stack, so wdroz.py never runs it
 # and it never rolls an app back; app health stays with each app's own stack.
-E2E_KONTO = "agent-e2e@lab.home"   # Firefly, Langfuse, Immich (log in by email)
-E2E_UZYTKOWNIK = "agent-e2e"       # Paperless (owner 21.12; a wrong name shows as FAIL)
+E2E_KONTO = "agent-e2e@lab.home"   # apps that log in by email
+E2E_UZYTKOWNIK = "agent-e2e"       # by user name (owner 21.12; a wrong name shows as FAIL)
 FORM = {"Content-Type": "application/x-www-form-urlencoded"}
-# Apps whose port 103.fw keeps closed for CT 103 (owner 21.12: not now): a SKIP row each.
-BEZ_LOGOWANIA = ("pve", "jellyfin", "navidrome", "filebrowser", "grafana-zdrowie", "beszel")
 ZAMKNIETY = "port zamknięty zaporą CT 103 (103.fw)"
 
 
@@ -605,8 +547,9 @@ def dane(body, url):
         raise Fail(f"{url}: odpowiedź nie jest JSON")
 
 
-def logowanie_firefly():
-    pw, jar, base = haslo("firefly-iii"), {}, f"http://{APPS}:8100"
+def logowanie_formularz(app, base):
+    """A login form with a CSRF field (Laravel)."""
+    pw, jar = haslo(app), {}
     status, _, body = pierwszy(f"{base}/login", cookies=jar)
     expect(status, 200, f"{base}/login")
     m = re.search(rb'name="_token"\s+value="([^"]+)"', body)
@@ -629,8 +572,8 @@ def logowanie_firefly():
     return f"zalogowany, pulpit konta {path}"
 
 
-def logowanie_langfuse():
-    pw, jar, base = haslo("langfuse"), {}, "http://192.168.51.27:3000"
+def logowanie_nextauth(app, base):
+    pw, jar = haslo(app), {}
     url = f"{base}/api/auth/csrf"
     status, _, body = pierwszy(url, cookies=jar)
     expect(status, 200, url)
@@ -654,9 +597,9 @@ def logowanie_langfuse():
     return f"zalogowany, projekty konta: {n}"
 
 
-def logowanie_paperless():
+def logowanie_basic(app, base):
     """Basic auth on one read: no session or API token is created (POST /api/token/ would make one)."""
-    pw, url = haslo("paperless"), f"http://{APPS}:8000/api/ui_settings/"
+    pw, url = haslo(app), f"{base}/api/ui_settings/"
     auth = base64.b64encode(f"{E2E_UZYTKOWNIK}:{pw}".encode()).decode()
     status, _, body = pierwszy(url, headers={"Authorization": f"Basic {auth}", "Accept": "application/json"})
     if status in (401, 403):
@@ -668,9 +611,9 @@ def logowanie_paperless():
     return "zalogowany, ustawienia pulpitu konta"
 
 
-def logowanie_immich():
-    """Immich has no stateless login: the session it opens is closed again (logout). It logs in by email."""
-    pw, base = haslo("immich"), f"http://{APPS}:2283"
+def logowanie_json(app, base):
+    """No stateless login here: the session it opens is closed again (logout). It logs in by email."""
+    pw = haslo(app)
     url = f"{base}/api/auth/login"
     status, _, body = pierwszy(url, headers={"Content-Type": "application/json"}, method="POST",
                                data=json.dumps({"email": E2E_KONTO, "password": pw}).encode())
@@ -694,25 +637,18 @@ def logowanie_immich():
     return "zalogowany, własne konto, sesja zamknięta"
 
 
-def bez_logowania(app):
-    def check():
-        raise Skip(f"bez testu logowania: {ZAMKNIETY}, decyzja właściciela 21.12 (HOM-642)")
-    return check
+LOGOWANIE = {"formularz-csrf": logowanie_formularz, "nextauth": logowanie_nextauth,
+             "basic": logowanie_basic, "json-post": logowanie_json}
 
 
-def wud_krytyczne_kontenery():
-    # HOM-1374: CT 109 over `ssh krytyczne`; module.yaml kind `containers` reaches CT 101 only.
-    return kontenery("wud-krytyczne", "krytyczne")()
-
-
-def sejf_kontenery():
-    # HOM-1785: the component is one oneshot script run by the vzdump hook; it copies the database through this container
-    return kontenery("vaultwarden", "krytyczne")()
-
-
-def iphone_kopia_nop():
-    # HOM-1980: NOP skeleton; the ASUS is off by day and a real backup needs the phone, so nothing here can be checked
-    raise Skip("NOP: ASUS w dzień wyłączony, kopia wymaga telefonu; sprawdzenie wieczorem: night-check modułu iphone-kopia")
+def logowania():
+    """Rows of the stack `logowanie` from `smoke.login` of the contracts: the logins, then the apps
+    whose port 103.fw keeps closed for CT 103 (owner 21.12: not now), a SKIP row each."""
+    login = [(m["login"].get("name", stack), m["login"]) for stack, m in MODULY.items() if "login" in m]
+    login += [(app, {"none": f"{ZAMKNIETY}, decyzja właściciela 21.12 (HOM-642)"}) for app in ("pve", "beszel")]
+    rows = [(app, functools.partial(LOGOWANIE[c["protocol"]], app, f"http://{CTS[c.get('ct', '101')][0]}:{c['port']}"))
+            for app, c in login if "none" not in c]
+    return rows + [(app, pominiety(f"bez testu logowania: {c['none']}")) for app, c in login if "none" in c]
 
 
 def serwer_orca():
@@ -787,10 +723,7 @@ def ssh(host, args):
 CT101 = os.environ.get("SMOKE_SSH_HOST", "docker")
 
 
-GARMIN = ("connect.garmin.com", 443)
-
-
-def lacze(addr=GARMIN, host=None):
+def lacze(addr, host=None):
     """True when CT 101 reaches `addr` (HOM-1625: the container's own path, not CT 103's)."""
     h = host or CT101
     if not h.endswith("-op"):
@@ -818,10 +751,11 @@ def obraz(container, host=None):
     return (out.strip() or None) if rc == 0 else None
 
 
-def kontenery(stack, host=None):
+def kontenery(stack, host=None, link=None):
     """HOM-583: containers of compose project <stack> in its CT (`ssh docker` = CT 101,
     `ssh krytyczne` = CT 109): all "Up", none "(unhealthy)" or "(health: starting)". The same rule
-    as wdroz.py health(); for stacks with no page of their own (or no gate path) this is their smoke."""
+    as wdroz.py health(); for stacks with no page of their own (or no gate path) this is their smoke.
+    `link` {service, host}: while that service alone restarts and its host is out of reach, WARN."""
     def check():
         h = host or CT101
         if h.endswith("-op"):
@@ -837,10 +771,10 @@ def kontenery(stack, host=None):
         bad = [f"{n} {st}" for n, st in rows
                if "unhealthy" in st or "health: starting" in st or not st.startswith("Up")]
         if bad:
-            # HOM-480: with the link down garmin-fetch-data restarts in a loop until it returns.
-            loop = stack == "zdrowie" and all(b.startswith("zdrowie-garmin-fetch-data-1 Restarting") for b in bad)
-            if loop and not lacze(host=h):
-                raise Warn(f"brak łącza z {GARMIN[0]}: " + "; ".join(bad)[:150])
+            # HOM-480: with the link down such a service restarts in a loop until it returns.
+            loop = link and all(b.startswith(f"{stack}-{link['service']}-1 Restarting") for b in bad)
+            if loop and not lacze((link["host"], 443), host=h):
+                raise Warn(f"brak łącza z {link['host']}: " + "; ".join(bad)[:150])
             raise Fail("; ".join(bad)[:200])
         if not rows:
             raise Fail(f"brak kontenerów projektu {stack} w `ssh {h}`")
@@ -932,12 +866,12 @@ def jednostki(target, units):
 
 
 def usluga_lokalna(unit, unit_dir="/etc/systemd/system"):
-    """HOM-811: a long-running unit of CT 103, the host smoke runs on, that the owner installs by
-    hand: no unit file (not installed yet, or another host) is SKIP; installed and not `active`
+    """HOM-811: a long-running unit of CT 103, the host smoke runs on:
+    no unit file (not installed yet, or another host) is SKIP; installed and not `active`
     is a FAIL. Local `systemctl is-active`: no pve-op, no root."""
     def check():
         if not os.path.exists(os.path.join(unit_dir, unit)):
-            raise Skip(f"{unit} nie jest zainstalowana na tym hoście (instaluje właściciel w CT 103)")
+            raise Skip(f"{unit} nie jest zainstalowana na tym hoście (działa tylko w CT 103)")
         r = subprocess.run(["systemctl", "is-active", unit], capture_output=True, text=True,
                            timeout=TIMEOUT)
         state = r.stdout.strip()
@@ -1038,7 +972,7 @@ STACKS = {
     "bramka": [("zdrowie", simple(f"http://{BRAMKA_HOST}:8200/zdrowie", b"ok")),
                ("bez tokenu", bramka_bez_tokenu),
                *[(f"{s} odczyt", bramka_odczyt(s)) for s in BRAMKA],
-               ("immich wyszukiwanie", bramka_wyszukiwanie),
+               *[(f"{s} wyszukiwanie", bramka_wyszukiwanie(s)) for s, g in BRAMKA.items() if g[3]],
                *[(f"{s} zapis zablokowany", bramka_zapis(s)) for s in BRAMKA],
                ("ha-admin odczyt", ha_admin_odczyt),
                ("ha-admin poza listą", ha_admin_zakazane),
@@ -1074,20 +1008,18 @@ STACKS = {
     "lab": jednostki("107", ["caddy.service"]),
     "straznik-lacza": jednostki("pve", ["straznik-lacza.timer"]),
     "nvme-lenovo": jednostki("pve", ["nvme-bez-oszczedzania.service", "slad-kernela.service"]),
-    # HOM-2019: guests pve-op does not deploy (deploy-exception.yaml of the unit): their main service
+    # HOM-2019: guests set up outside pve-op: their main service
     "gh-runner": jednostki("105", ["actions.runner.pawellinkshell-homelab.gh-runner.service"]),
     "krytyczne": jednostki("109", ["docker.service"]),
     "docker": [("ct101-op", ct101_op)],
     # HOM-642: not a deployable stack (test_smoke.py checks it), so it never rolls an app back
-    "logowanie": [("firefly-iii", logowanie_firefly), ("langfuse", logowanie_langfuse),
-                  ("paperless", logowanie_paperless), ("immich", logowanie_immich),
-                  *[(app, bez_logowania(app)) for app in BEZ_LOGOWANIA]],
+    "logowanie": logowania(),
+    "zapora-agentow": [("103.fw zamyka port", zapora_ct103)],
     # HOM-2018: not deployable either; a result for the tile only
     "pve-op": [("pve-op help", pve_op_pomoc)],
     "claude-gate": jednostki("pve", ["claude-gate.service"]),
     "claude-code": [(f"103 {f}", ustawienia_zarzadzane(f))
                     for f in ("managed-settings.json", "managed-settings.d/10-wspolne.json")],
-    "zapora-agentow": [("103.fw zamyka port", zapora_ct103)],
     # HOM-2017: units with a deploy-exception.yaml; like `logowanie`, never deployed, so never rolled back
     "ledger": [("ostatni import zdarzeń z hostów", slad_pracy(4, source="zdarzenia-hostow"))],
     "higiena": [("ostatni raport higieny", slad_pracy(12, type="factory.hygiene.reported"))],
@@ -1102,21 +1034,27 @@ STACKS = {
 def kontrakt(stack, c):
     """(label, check) of one `smoke.checks` entry of moduly.json."""
     kind = c["kind"]
-    if kind == "gate":
-        url = f"{ZDROWIE}/{c['path']}"
-    elif kind == "http":
-        url = f"http://{APPS}:{c['port']}{c['path']}"
+    ip, alias = CTS[c.get("ct", "101")]
     if kind in ("gate", "http"):
-        body = c["body"].encode() if "body" in c else None
-        return c["name"], simple(url, body, c.get("status", 200))
+        url = f"{ZDROWIE}/{c['path']}" if kind == "gate" else f"http://{ip}:{c['port']}{c['path']}"
+        body, status = c.get("body", []), c.get("status", 200)
+        return c["name"], simple(url, [b.encode() for b in ([body] if isinstance(body, str) else body)],
+                                 tuple(status) if isinstance(status, list) else status,
+                                 c.get("ignore_case", False), c.get("accept"), c.get("json", False))
+    if kind == "json":
+        return c["name"], pole_json(c)
+    if kind == "gate-read":
+        return c["name"], odczyt_bramki(stack, c)
+    if kind == "probe":
+        return c["name"], sonda(stack)
+    if kind == "skip":
+        return c["name"], pominiety(c["why"])
     if kind == "containers":
-        return c["name"], kontenery(stack)
+        return c["name"], kontenery(stack, alias, c.get("link"))
     if kind == "wyoming":
         return c["name"], wyoming(c["port"], c["want"].encode())
     if kind == "units":
         return c["name"], jednostka(c["target"], c["unit"], oneshot=c.get("oneshot", False))
-    if kind == "custom":
-        return c["name"], globals()[c["fn"]]
     raise ValueError(f"moduly.json: {stack}: nieznany rodzaj testu {kind!r}")
 
 

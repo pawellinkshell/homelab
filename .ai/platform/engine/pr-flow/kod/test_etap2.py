@@ -46,6 +46,8 @@ REAL_POLICY_AT = et.policy_at
 _HOME = HERE.parents[4] / et.PVE_OP_HOME
 _POLICY = tuple((_HOME / n).read_bytes() for n in ("policy.toml", "pve-op"))
 POLICY_STUBS = [mock.patch.object(et, name, return_value=_POLICY) for name in ("policy_source", "policy_at")]
+REAL_EXCEPTION_AT = et.exception_at
+POLICY_STUBS.append(mock.patch.object(et, "exception_at", return_value=None))  # main has no deploy-exception.yaml
 # every plan() parses the whole pve-op program again; the same bytes give the same answer
 POLICY_STUBS.append(mock.patch.object(et, "parse_ops", functools.lru_cache(maxsize=None)(et.parse_ops)))
 
@@ -289,6 +291,72 @@ class RulesTest(unittest.TestCase):
             # a rename is judged by both of its names
             self.assertEqual(et.deploy_targets([dict(data, previous_filename=jev + name)]), ["jev"], name)
         self.assertEqual(et.deploy_targets([{"filename": ".ai/platform/engine/tokens/kod/data/x.jsonl"}]), ["tokens"])
+
+    ENGINE = ".ai/platform/engine/"
+    LEDGER = {"filename": ENGINE + "ledger/kod/zdarzenie"}
+    NOTHING = b"policy:\n  none: 'run from main-ro; nothing is installed on a host'\n  deployed_by: 'the merge'\nsmoke:\n  stack: x\n"
+
+    def main_says(self, **records):
+        """origin/main holds these deploy-exception.yaml files: engine unit name -> bytes."""
+        have = {self.ENGINE + unit: data for unit, data in records.items()}
+        return mock.patch.object(et, "exception_at", side_effect=lambda unit, *a: have.get(unit))
+
+    def test_a_unit_with_nothing_installed_needs_no_deploy_plan(self):
+        """HOM-2276 A1: with the record the repo really has; the same unit without it is refused."""
+        real = (HERE.parents[1] / "ledger/deploy-exception.yaml").read_bytes()
+        self.assertEqual(et.klasa([dict(self.LEDGER, status="modified")]), "B")
+        with self.main_says(ledger=real):
+            self.assertEqual(et.plan("", [self.LEDGER], "B"), {"wymagany": False, "ok": True, "cele": [], "braki": []})
+            self.assertTrue(et.plan_verdict("", [self.LEDGER], "B", lambda: _POLICY)[0]["ok"])
+
+    def test_an_uncertain_record_keeps_the_unit_a_deploy_target(self):
+        """HOM-2276 A2: no record, an unreadable one or other words; the gate still refuses."""
+        good = self.NOTHING
+        for record in (None, b"", b"\xff\xfe" + good, good + b"\xff", good.replace(b"nothing is", b"it is"),
+                       good.replace(b"on a host'", b"on a host except CT 103'"), good.replace(b"  none:", b"  # none:"),
+                       good.replace(b"  none:", b"  deployed_by:"), good.replace(b"policy:", b"smoke:"),
+                       b"smoke:\n  none: 'nothing is installed on a host'\npolicy:\n  none: 'the owner copies it'\n",
+                       b"policy:\n  none: 'the owner copies it'\nsmoke:\n  none: 'nothing is installed on a host'\n"):
+            with self.main_says(ledger=record):
+                verdict = et.plan_verdict("", [self.LEDGER], "B", lambda: _POLICY)[0]
+                self.assertIn("ledger nie ma w policy.toml; dodaj go do [apps] albo [deploy]", verdict["braki"], record)
+        self.assertTrue(et.nothing_installed(good))
+        self.assertTrue(et.nothing_installed(good.replace(b"\n", b"\r\n")))
+        slow = subprocess.TimeoutExpired("git show", 120)
+        with mock.patch.object(et, "exception_at", side_effect=slow):  # a hung git: a failing plan, never saved
+            verdict, key = et.plan_verdict("", [self.LEDGER], "B", lambda: _POLICY)
+        self.assertEqual((verdict["ok"], key), (False, None))
+
+    def test_the_record_is_the_one_on_main_read_after_the_policy_fetch(self):
+        """HOM-2276 A3: a PR that adds or rewrites the record is judged by main's; a failed read is no record."""
+        own = {"filename": self.ENGINE + "ledger/deploy-exception.yaml", "status": "added"}
+        calls = []
+        def run(cmd, **kw):
+            calls.append(cmd)
+            return mock.Mock(returncode=128, stdout=self.NOTHING, stderr=b"gone")
+        with mock.patch.object(et, "exception_at", REAL_EXCEPTION_AT), \
+                mock.patch.object(et.subprocess, "run", side_effect=run):
+            verdict = et.plan_verdict("", [self.LEDGER, own], "B", lambda: calls.append("policy") or _POLICY)[0]
+        self.assertEqual(calls, ["policy", ["git", "show", "origin/main:.ai/platform/engine/ledger/deploy-exception.yaml"]])
+        self.assertEqual(verdict["cele"], ["ledger"])
+        self.assertFalse(verdict["ok"])
+        ok = mock.Mock(returncode=0, stdout=self.NOTHING, stderr=b"")
+        with mock.patch.object(et, "exception_at", REAL_EXCEPTION_AT), \
+                mock.patch.object(et.subprocess, "run", return_value=ok):
+            self.assertTrue(et.plan_verdict("", [self.LEDGER], "B", lambda: _POLICY)[0]["ok"])
+
+    def test_a_mixed_pr_still_needs_the_plan_of_its_component(self):
+        """HOM-2276 A4: path by path, both names of a rename."""
+        with self.main_says(ledger=self.NOTHING):
+            mixed = et.plan("", [self.LEDGER, *STACK], "B")
+            self.assertEqual((mixed["cele"], mixed["ok"]), (["homepage"], False))
+            self.assertTrue(et.plan(PLAN, [self.LEDGER, *STACK], "B")["ok"])
+            other = self.ENGINE + "tokens/kod/zdarzenie"
+            for new, old in ((self.LEDGER["filename"], other), (other, self.LEDGER["filename"])):
+                moved = {"filename": new, "previous_filename": old}
+                self.assertEqual(et.plan("", [moved], "B")["cele"], ["tokens"], new)
+            # the record belongs to the folder, not to the name
+            self.assertEqual(et.plan("", [{"filename": "deploy/ledger/x.yml"}], "B")["cele"], ["ledger"])
 
     def test_an_html_comment_marker_inside_a_code_span_is_literal_text(self):
         """HOM-1143 B5 (run 1834f2b61fe3): GitHub shows a comment marker in a code span as text, so the span is no command."""
@@ -825,6 +893,19 @@ class ReuseTest(unittest.TestCase):
         self.assertFalse(res["ok"])  # homepage is no stack by this policy
         self.assertEqual(self.spawned, [])
 
+    def test_a_changed_record_on_main_invalidates_the_saved_plan(self):
+        """HOM-2276: the exemption is part of plan_key, in both directions."""
+        ledger, says = [RulesTest.LEDGER], RulesTest.NOTHING
+        self.fake_spawn()
+        for before, after in ((says, None), (None, says)):
+            with mock.patch.object(et, "exception_at", return_value=before):
+                plan, key = et.plan_verdict(PLAN, ledger, "B", et.policy_source)
+                et.write_result(result(plan_wdrozenia=plan, plan_key=key))
+                self.assertEqual(et.wynik(7, SHA, PLAN, ledger)["ok"], before is says)
+            with mock.patch.object(et, "exception_at", return_value=after):
+                self.assertEqual(et.wynik(7, SHA, PLAN, ledger)["ok"], after is says)
+        self.assertEqual(self.spawned, [])
+
     BROKEN = (OSError("git fetch for deploy/pve-op/policy.toml: Could not resolve host"), b"[apps", b"\xff\xfe")
 
     # valid TOML, wrong shape: not a table, or not a list of strings (a plain string would match by substring)
@@ -866,7 +947,7 @@ class ReuseTest(unittest.TestCase):
                 self.assertTrue(et.wynik(7, SHA, "inny opis", files)["ok"], cls)
             read.assert_not_called()
 
-    def work(self, cls, read):
+    def work(self, cls, read, k=None, checks=None):
         """The real worker body with git, GitHub and the checks replaced; returns what it saved."""
         done = mock.Mock(returncode=0, stdout="m" * 40, stderr="")
         run = run_name(os.getpid(), "a")
@@ -874,14 +955,27 @@ class ReuseTest(unittest.TestCase):
                 mock.patch.object(et, "pr_view", return_value={"body": PLAN}), \
                 mock.patch.object(et, "pr_files", return_value=STACK), \
                 mock.patch.object(et, "klasa", return_value=cls), \
-                mock.patch.object(et, "run_checks", return_value={"ok": True, "exit": 0}), \
-                mock.patch.object(et, "k1_k3", return_value={"wymagany": False, "ok": True}), \
+                mock.patch.object(et, "run_checks", side_effect=checks or (lambda sha: {"ok": True, "exit": 0})) as self.checks, \
+                mock.patch.object(et, "k1_k3", return_value=k or {"wymagany": False, "ok": True}), \
                 mock.patch.object(et, "model_prompt", return_value={"paths": [], "ok": True}), \
                 mock.patch.object(et, "policy_at", **read) as at:
             et.oblicz(7, SHA, run)
         self.assertEqual([c[0] for c in git.call_args_list if c[0][0] == "fetch"],
                          [("fetch", "-q", "origin", "main"), ("fetch", "-q", "origin", SHA)])
         return et.read_result(SHA, run + ".json"), at
+
+    def test_a_k_finding_fails_without_run_checks(self):
+        k = {"wymagany": True, "ok": False, "exit": 1, "findings": ["K1 x.py: brak testu"]}
+        res, _ = self.work("B", {"return_value": _POLICY}, k=k)
+        self.checks.assert_not_called()
+        self.assertFalse(res["ok"])
+        self.assertIn("run_checks: pominięte: K1–K3", res["findings"][0])
+        self.assertIn("K1 x.py: brak testu", " ".join(res["findings"]))
+
+    def test_run_checks_still_runs_when_k1_k3_is_clean(self):
+        res, _ = self.work("B", {"return_value": _POLICY}, k={"wymagany": True, "ok": True, "findings": []})
+        self.checks.assert_called_once_with(SHA)
+        self.assertTrue(res["ok"], res["findings"])
 
     def test_the_worker_reads_the_policy_without_a_second_fetch(self):
         res, at = self.work("B", {"return_value": _POLICY})
@@ -903,6 +997,23 @@ class ReuseTest(unittest.TestCase):
             et.write_result(res)  # published: the next call with a readable policy judges the plan again
             self.fake_spawn()
             self.assertTrue(et.wynik(7, SHA, PLAN, STACK)["ok"], read)
+
+    def test_czas_is_the_start_of_the_run_not_its_end(self):  # HOM-2233 A1
+        clock = [0]  # minutes
+
+        def checks(sha):
+            clock[0] += 1
+            return {"ok": True, "exit": 0}
+        with mock.patch.object(et.time, "gmtime",
+                               lambda *a: time.struct_time((2027, 1, 2, 0, clock[0], 0, 5, 2, 0))):
+            res, _ = self.work("A", {"side_effect": AssertionError("read")}, checks=checks)
+        self.assertEqual((clock[0], res["czas"]), (1, "2027-01-02T00:00:00Z"))
+
+    def test_the_worker_does_not_inherit_the_callers_umask(self):  # HOM-815 A1
+        show = [sys.executable, "-c", "import os, sys; print(oct(os.umask(0)), file=sys.stderr)"]
+        self.addCleanup(os.umask, os.umask(0o077))
+        with mock.patch.object(et, "worker_command", return_value=show):
+            self.assertEqual(et.run_worker(7, SHA, "abc"), (0, "0o22"))
 
     def test_worker_error_is_no_result(self):
         self.fake_spawn(err="2026-12-01 git fetch failed")
@@ -1208,6 +1319,49 @@ class RecomputeTest(unittest.TestCase):
         command = et.worker_command(7, SHA, "abc")
         self.assertEqual(command[-4:], ["--oblicz", "7", SHA, "abc"])
 
+    def supervise(self, during=lambda: None, code=0):
+        """The supervisor body of a run `old`, its worker stubbed: `during` happens while it runs."""
+        self.addCleanup(setattr, et, "alive", et.alive)
+        et.alive = lambda pid: pid in (4242, os.getpid())
+
+        def worker(number, sha, przebieg):
+            during()
+            et.write_result(result(przebieg=przebieg), przebieg + ".json")
+            return code, "boom"
+        with mock.patch.dict(os.environ, {"ETAP2_PRZEBIEG": "old"}), \
+                mock.patch.object(et, "run_worker", side_effect=worker) as run:
+            return et.licz(7, SHA), run.call_count
+
+    def test_an_unregistered_supervisor_leaves_a_newer_run_alone(self):
+        """HOM-817 A1: its caller died between Popen and the lock; a newer run holds the lock,
+        since before this supervisor looked or (`during`) only later."""
+        lock = Path(et.path_of(SHA, "lock"))
+        newer = result(przebieg="newer")
+
+        def take():
+            lock.write_text("4242")
+            et.write_result(newer)
+        for before, code in ((True, 0), (True, 1), (False, 0), (False, 1)):
+            with self.subTest(before=before, code=code):
+                lock.unlink(missing_ok=True)
+                if before:
+                    take()
+                got = self.supervise(during=lambda: None if before else take(), code=code)
+                self.assertEqual(got, (2, 0 if before else 1))
+                self.assertEqual(et.read_result(SHA), newer)
+                self.assertEqual(lock.read_text(), "4242")
+                self.assertEqual(sorted(n[len(SHA) + 1:] for n in os.listdir(self.dir)),
+                                 ["guard", "json", "lock"])
+
+    def test_an_unregistered_supervisor_registers_itself_when_no_run_is_alive(self):
+        """HOM-817: so a later caller joins it and starts no second run."""
+        lock, seen = Path(et.path_of(SHA, "lock")), []
+        lock.write_text("4243")  # left by a dead run
+        got = self.supervise(during=lambda: seen.append(et.worker_pid(SHA)))
+        self.assertEqual((got, seen), ((0, 1), [os.getpid()]))
+        self.assertEqual(et.read_result(SHA)["przebieg"], "old")
+        self.assertFalse(lock.exists())
+
     def test_without_the_flag_the_saved_result_still_answers(self):
         self.slow_spawn(result())
         res = et.wynik(7, SHA, PLAN, STACK)
@@ -1262,7 +1416,7 @@ class InterleavingTest(unittest.TestCase):
                         with ENV:  # one supervisor at a time reads the run id from here
                             outcome.append(tail)
                             with mock.patch.dict(os.environ, {"ETAP2_PRZEBIEG": przebieg}):
-                                self.code = et.licz(number, sha)  # publishes, removes the lock
+                                self.code = et.licz(number, sha, pid)  # publishes, removes the lock
                         running.discard(pid)
                         after()
                     return self.code
@@ -1497,12 +1651,19 @@ class StopGroupTest(unittest.TestCase):
         lines += ["open(%r, 'w').write(str(os.getpid()))" % pidfile, "time.sleep(60)", ""]
         return self.write(name, "\n".join(lines)), pidfile
 
-    def run_group(self, argv, timeout, grace):
-        got = {}
-        t = threading.Thread(target=lambda: got.update(r=et.run_group(argv, self.d, timeout,
-                                                                      grace=grace)))
-        t.start()
-        return t, got
+    def run_group(self, argv, pidfile, timeout, grace):
+        """(child pid, output, exit). The limit counts from a live child, not from Popen: on a loaded
+        host Python alone started later than the limit, so there was no child to check (HOM-2233)."""
+        popen, pids = subprocess.Popen, []
+
+        def started(*args, **kwargs):
+            p = popen(*args, **kwargs)
+            pids.append(self.wait_pid(pidfile))
+            return p
+
+        with mock.patch.object(et.subprocess, "Popen", started):
+            out, rc = et.run_group(argv, self.d, timeout, grace=grace)
+        return pids[0], out, rc
 
     def test_run_checks_names_the_hung_check_and_nothing_is_left(self):
         path, pidfile = self.sleeper()
@@ -1513,10 +1674,7 @@ class StopGroupTest(unittest.TestCase):
             "run_checks.install_stop()",
             "with concurrent.futures.ThreadPoolExecutor(2) as pool:",
             "    pool.submit(run_checks.run_script, %r, None).result()" % path, ""]))
-        t, got = self.run_group([sys.executable, "-u", harness], 1.5, 5)
-        child = self.wait_pid(pidfile)
-        t.join(LONG)
-        out, rc = got["r"]
+        child, out, rc = self.run_group([sys.executable, "-u", harness], pidfile, 1.5, LONG)
         self.assertEqual(rc, "timeout")
         self.assertIn("still running: sleepy.py", out)
         self.assertTrue(self.gone(child), "an oracle script outlived the timeout")
@@ -1527,10 +1685,7 @@ class StopGroupTest(unittest.TestCase):
             "import subprocess, sys, time",
             "subprocess.Popen([sys.executable, %r])" % path,
             "print('started', flush=True)", "time.sleep(60)", ""]))
-        t, got = self.run_group([sys.executable, "-u", parent], 1.5, 0.5)
-        child = self.wait_pid(pidfile)
-        t.join(LONG)
-        out, rc = got["r"]
+        child, out, rc = self.run_group([sys.executable, "-u", parent], pidfile, 1.5, 0.5)
         self.assertEqual(rc, "timeout")
         self.assertIn("started", out)
         self.assertTrue(self.gone(child), "a check ignoring SIGTERM outlived the timeout")

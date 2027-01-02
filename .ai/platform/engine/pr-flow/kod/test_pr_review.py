@@ -478,6 +478,51 @@ class PrReviewTest(unittest.TestCase):
         self.set_prior(self.fails(4) + [prior(5, s["Y"], "done", status="done")])
         self.assertEqual(self.at_head(s["W"]).returncode, 5)
 
+    def context_case(self):
+        """HOM-1094: main re-indents a context line of the PR's change. X = the PR's change, Y = X
+        plus a clean merge of that main, W = Y with the PR's own line re-indented."""
+        self.merge_case()
+        work = self.tmp / "work"
+
+        def g(*a):
+            return subprocess.run(["git", *a], cwd=str(work), env=GIT_ENV, check=True,
+                                  capture_output=True, text=True).stdout.strip()
+
+        def commit(text):
+            (work / "c.py").write_text(text)
+            g("add", "c.py")
+            g("commit", "-q", "-m", "c")
+            return g("rev-parse", "HEAD")
+        g("checkout", "-q", "main")
+        commit("if a:\n  ctx\nmid\nold\n")
+        g("checkout", "-q", "-b", "ctx")
+        s = {"X": commit("if a:\n  ctx\nmid\nnew\n")}
+        g("checkout", "-q", "main")
+        commit("if a:\n\tctx\nmid\nold\n")
+        g("checkout", "-q", "ctx")
+        g("merge", "-q", "--no-edit", "main")
+        s["Y"] = g("rev-parse", "HEAD")
+        s["W"] = commit("if a:\n\tctx\nmid\n  new\n")
+        g("push", "-q", "origin", "main", "ctx")
+        return s
+
+    def test_context_indentation_changed_by_main_is_not_counted(self):
+        """HOM-1094 A1: five runs, the last a PASS of X; Y only merged a main that re-indented a
+        context line."""
+        s = self.context_case()
+        self.set_prior(self.fails(4) + [prior(5, s["X"], "done", status="done")])
+        r = self.at_head(s["Y"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("not counted: main merge only", r.stdout)
+
+    def test_own_indentation_beside_a_changed_context_still_counts(self):
+        """HOM-1094 A2: the same main, but the head re-indents the PR's own line too."""
+        s = self.context_case()
+        for passed in "XY":
+            with self.subTest(passed=passed):
+                self.set_prior(self.fails(4) + [prior(5, s[passed], "done", status="done")])
+                self.assertEqual(self.at_head(s["W"]).returncode, 5)
+
     def test_conflict_resolution_still_counts(self):
         """HOM-1068 A2: the merge resolved a conflict, so the PR's own diff changed."""
         s = self.merge_case(conflict=True)
@@ -579,12 +624,41 @@ class PrReviewTest(unittest.TestCase):
         pr = json.loads((self.tmp / "pr.json").read_text())
         pr["files"].append({"path": ".ai/okf/orca.md"})
         (self.tmp / "pr.json").write_text(json.dumps(pr))
-        self.start()
-        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
-        lines = header.splitlines()[3:]
+        r = self.start()
+        header = self.stopped_rows(r)
+        lines = header.splitlines()
         self.assertEqual(len(lines), 2, header)
         self.assertTrue(lines[0].startswith("E: A1 has no evidence"))
         self.assertTrue(lines[1].startswith("E: card delta missing"))
+
+    def stopped_rows(self, r):
+        """HOM-2222: the E rows of a start that a hard row stopped (exit 8, no run)."""
+        self.assertEqual(r.returncode, 8, r.stdout + r.stderr)
+        self.assertFalse((self.tmp / "posted.json").exists())
+        return "\n".join(l for l in r.stderr.splitlines() if l.startswith("E: "))
+
+    def evidence_stub(self, *rows, crash=False):
+        """A kryteria-dowody whose `findings` returns `rows`, or raises."""
+        stub = self.tmp / "dowody.py"
+        body = "    raise RuntimeError('boom')\n" if crash else "    return %r\n" % list(rows)
+        stub.write_text("def findings(*a, **kw):\n" + body, encoding="utf-8")
+        self.env["PR_REVIEW_DOWODY"] = str(stub)
+        return self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
+
+    def test_hard_evidence_row_stops_before_any_run(self):
+        """HOM-2222: exit 8 with the rows, no run, no status; warnings and a broken script never stop."""
+        r = self.evidence_stub("E: deploy command missing: x", "E: warning (not FAIL): y")
+        self.assertEqual(r.returncode, 8, r.stdout + r.stderr)
+        self.assertIn("E: deploy command missing: x", r.stderr)
+        self.assertIn("breaks form rules", r.stderr)
+        self.assertFalse((self.tmp / "posted.json").exists())
+        self.assertEqual(self.start("--drugi").returncode, 0)  # review B is not blocked, as with form_check
+
+    def test_warning_rows_or_a_broken_evidence_script_run_the_review(self):
+        for kw in ({"rows": ("E: warning (not FAIL): y",)}, {"crash": True}):
+            (self.tmp / "orca-runs" / (ORCA_ID + ".json")).unlink(missing_ok=True)
+            r = self.evidence_stub(*kw.get("rows", ()), crash=kw.get("crash", False))
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_evidence_rows_none_when_evidenced(self):
         self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
@@ -612,8 +686,8 @@ class PrReviewTest(unittest.TestCase):
             "--- a/.ai/platform/engine/pr-flow/kod/kryteria-dowody\n+++ b/.ai/platform/engine/pr-flow/kod/kryteria-dowody\n"
             "@@ -1,1 +1,2 @@\n+    ap.add_argument(\"--zzz-nowa\")\n")
         r = self.start()
-        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
-        self.assertEqual([l[:60] for l in header.splitlines()[3:]], [
+        header = self.stopped_rows(r)
+        self.assertEqual([l[:60] for l in header.splitlines()], [
             "E: card delta for .ai/okf/orca.md does not name the changed ",
             "E: deploy command missing: PR changes stack homepage but the",
             "E: warning (not FAIL): flag --zzz-nowa of .ai/platform/engin"], r.stderr)
@@ -639,7 +713,7 @@ class PrReviewTest(unittest.TestCase):
         (self.tmp / "renames").write_text(json.dumps(".ai/okf/orca.md") + "\n")
         r = self.start()  # no pr.diff: the compare call exits 9
         self.assertIn("no PR diff for E rows", r.stderr)
-        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        header = self.stopped_rows(r)
         self.assertIn("E: card delta missing", header)
 
     def test_rename_sources_are_dropped_when_the_head_moved(self):
@@ -652,7 +726,7 @@ class PrReviewTest(unittest.TestCase):
         (self.tmp / "headsha").write_text("c" * 40)
         r = self.start()
         self.assertIn("no rename sources for E rows", r.stderr)
-        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        header = self.stopped_rows(r)
         self.assertNotIn("E: card delta missing", header)
 
     def test_rename_source_with_a_space_stays_one_path(self):
@@ -665,8 +739,8 @@ class PrReviewTest(unittest.TestCase):
         (self.tmp / "renames").write_text(
             json.dumps(".ai/okf/orca.md") + "\n" +
             json.dumps("docs/old .ai/modules/homepage/kod/docker-compose.yml") + "\n")
-        self.start()
-        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        r = self.start()
+        header = self.stopped_rows(r)
         self.assertIn("E: card delta missing", header)  # the sources did arrive
         self.assertNotIn("E: deploy command missing", header)
 
@@ -679,7 +753,7 @@ class PrReviewTest(unittest.TestCase):
             '    open(d + "/compare", "w")', '    import time; time.sleep(5)\n    open(d + "/compare", "w")', 1)
         (self.tmp / "gh").write_text(gh)
         r = self.start()
-        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        header = self.stopped_rows(r)
         self.assertIn("E: A1 has no evidence", header, r.stderr)
         self.assertIn("no PR diff for E rows", r.stderr)
 
@@ -689,7 +763,7 @@ class PrReviewTest(unittest.TestCase):
         self.env["PR_REVIEW_DIFF_TIMEOUT"] = "abc"
         (self.tmp / "pr.diff").write_text("")
         r = self.start()
-        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        header = self.stopped_rows(r)
         self.assertIn("E: A1 has no evidence", header, r.stderr)
         self.assertIn("no PR diff for E rows", r.stderr)
 
@@ -705,7 +779,7 @@ class PrReviewTest(unittest.TestCase):
             '__import__("sys").stdout.buffer.write(open(d + "/pr.diff", "rb").read())', 1)
         (self.tmp / "gh").write_text(gh)
         r = self.start()
-        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        header = self.stopped_rows(r)
         self.assertIn("E: A1 has no evidence", header, r.stderr)
         self.assertIn("flag --zzz-nowa", header, r.stderr)
         self.assertNotIn("no PR diff for E rows", r.stderr)
@@ -743,8 +817,7 @@ class PrReviewTest(unittest.TestCase):
              "types": [{"id": "any", "paths": ["*"], "review": ["checks pass"]}]}
         (self.tmp / "m.json").write_text(json.dumps(m))
         self.env["PR_REVIEW_MATRIX"] = str(self.tmp / "m.json")
-        self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
-        self.start()
+        self.assertEqual(self.evidence_stub("E: warning (not FAIL): y").returncode, 0)
         header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
         kinds = [l[:2] for l in header.splitlines()[3:]]
         self.assertEqual(kinds, ["V:", "K:", "K:", "E:"], header)

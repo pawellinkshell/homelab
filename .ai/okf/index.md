@@ -93,7 +93,7 @@ Generated from the cards' front matter by `.ai/platform/engine/okf/kod/indeks.py
 * [monitoring](monitoring.md) - Per-container and per-stack metrics of CT 101 (stack `metryki`), what each metric means, where storage and dashboard go.
 * [platform](../platform/card.md) - Root card of the platform tier - cross-cutting software standards every module and agent follows, and where each one lives.
 * [bramka](../platform/engine/bramka/card.md) - Read-only Caddy gate through which agents read Immich, Paperless, the PVE API and HA without holding app credentials; plus the allow-listed HA admin door :8206.
-* [zapora-agentow](../platform/engine/zapora-agentow/card.md) - Engine part zapora-agentow - PVE egress firewall rules of the agent CTs 103 and 104 that force them through the read-only gate; installed by the owner.
+* [zapora-agentow](../platform/engine/zapora-agentow/card.md) - Engine part zapora-agentow - PVE egress firewall rules of the agent CTs 103 and 104 that force them through the read-only gate; class C, 103.fw deployed by pve-op, the rest by the owner.
 * [flows](../platform/flows/card.md) - Root of cross-module and cross-tier flows in the platform tier - routes end-to-end homelab processes to the owning module, domain, platform and infra cards without copying facts.
 * [image-updates](../platform/flows/image-updates/card.md) - Flow of container image updates (Renovate, Jev release-notes gate, renowacja deploy/rollback) and automated host/CT security patching and update reporting.
 * [monitoring-and-alerts](../platform/flows/monitoring-and-alerts/card.md) - Flow of observability read models, Homepage tiles, Gatus/Home Assistant alerts and automated failure triage across infra, platform and business domains.
@@ -186,7 +186,7 @@ Generated from the cards' front matter by `.ai/platform/engine/okf/kod/indeks.py
 * [immich (moved)](immich.md) - Moved: the Immich card is now the service folder .ai/modules/immich/.
 * [media](media.md) - Media stack in CT 101 on `/mnt/crucial/media`.
 * [beets](../modules/beets/card.md) - Module beets - the music tagger in CT 101, context media of personal-data; hourly import from an inbox into the music library, essentia sound analysis, music moved aside instead of deleted, deployed by hand after a merge.
-* [filebrowser](../modules/filebrowser/card.md) - Module filebrowser - FileBrowser Quantum in CT 101 on :8090, context media of personal-data; browser uploads of films, music and documents into watched folders, password login plus Pocket ID, deployed automatically except data/config.yaml.
+* [filebrowser](../modules/filebrowser/card.md) - Module filebrowser - FileBrowser Quantum in CT 101 on :8090, context media of personal-data; browser uploads of films, music and documents into watched folders, password login (Pocket ID prepared, not deployed), deployed automatically except data/config.yaml.
 * [immich](../modules/immich/card.md) - Module immich - the photo and video library (Immich server, machine learning, Valkey, Postgres, Power Tools) in CT 101, context media of personal-data; storage, access, OIDC, duplicates.
 * [jellyfin](../modules/jellyfin/card.md) - Module jellyfin - the film server in CT 101 on :8096, context media of personal-data; read-only film library, Intel QSV transcoding, Tailscale `movies`, deployed automatically.
 * [navidrome](../modules/navidrome/card.md) - Module navidrome - the music server in CT 101 on :4533, context media of personal-data; read-only music library with an hourly rescan, Tailscale `music`, optional Last.fm, deployed automatically.

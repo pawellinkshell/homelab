@@ -250,6 +250,17 @@ class UpdateRows(unittest.TestCase):
         self.assertEqual(self.h.level(rows["CT 102 adguard"]), 1)   # counted in the menu badge
         self.assertTrue(rows["CT 103"].startswith("⚪"))   # not in the report: no name, still a row
 
+    def test_vm_version_in_old_and_new_report_shape(self):
+        """HOM-2239: `homeassistant` (old script) and `vm` by VMID (new script) give the same tiles."""
+        version = {"os": "Home Assistant OS 16.1", "os_version": "16.1"}
+        seen = []
+        for shape in ({"homeassistant": version}, {"vm": {"100": version}}):
+            rep = {k: v for k, v in self.h.load_report("pve").items() if k not in ("homeassistant", "vm", "received")}
+            self.h.save_report("pve", json.dumps({**rep, **shape}))
+            seen.append((self.h.render_updates("homeassistant"), dict(self.h.apps_rows())["Home Assistant OS"]))
+        self.assertEqual(seen[0], seen[1])
+        self.assertIn("16.1", str(seen[1]))
+
     def asus_awake(self, *periods):
         """Write ASUS samples once a minute over each (start, end) period."""
         con = self.h.db()

@@ -61,6 +61,9 @@
    "expect": "FileBrowser",
    "after_deploy": true
   },
+  "login": {
+   "none": "port zamknięty zaporą CT 103 (103.fw), decyzja właściciela 21.12 (HOM-642)"
+  },
   "deploy": {
    "mode": "auto",
    "component": false
@@ -70,13 +73,20 @@
   "checks": [
    {
     "name": "logowanie",
-    "kind": "custom",
-    "fn": "firefly_login"
+    "kind": "gate",
+    "path": "firefly",
+    "body": [
+     "name=\"_token\"",
+     "name=\"password\""
+    ]
    },
    {
     "name": "API",
-    "kind": "custom",
-    "fn": "firefly_api"
+    "kind": "gate",
+    "path": "firefly-api",
+    "status": 401,
+    "accept": "application/vnd.api+json",
+    "json": true
    }
   ],
   "e2e": {
@@ -84,6 +94,11 @@
    "port": 8213,
    "expect": "(?i)firefly|login",
    "after_deploy": true
+  },
+  "login": {
+   "protocol": "formularz-csrf",
+   "port": 8100,
+   "name": "firefly-iii"
   },
   "deploy": {
    "mode": "manual",
@@ -158,34 +173,63 @@
    "port": 8204,
    "expect": "Home Assistant",
    "after_deploy": false
+  },
+  "gate": {
+   "read": "/api/config",
+   "writes": [
+    {
+     "method": "POST",
+     "path": "/api/services/zz_bramka/test",
+     "body": "{}"
+    },
+    {
+     "method": "DELETE",
+     "path": "/api/states/zz_bramka.test"
+    },
+    {
+     "method": "POST",
+     "path": "/api/events/zz_bramka_test",
+     "body": "{}"
+    }
+   ]
   }
  },
  "homepage": {
   "checks": [
    {
     "name": "panel",
-    "kind": "custom",
-    "fn": "homepage_page"
+    "kind": "gate",
+    "path": "homepage",
+    "body": "A highly customizable homepage"
    },
    {
     "name": "hoststats",
-    "kind": "custom",
-    "fn": "homepage_hoststats"
+    "kind": "json",
+    "path": "hoststats"
    },
    {
     "name": "dysk CT 101",
-    "kind": "custom",
-    "fn": "homepage_dysk"
+    "kind": "json",
+    "path": "hoststats",
+    "field": "dysk_ct101.procent",
+    "warn_from": 85,
+    "hint": "sprzątanie opisuje dokumentacja CT 101"
    },
    {
     "name": "pamięć CT 101",
-    "kind": "custom",
-    "fn": "homepage_pamiec"
+    "kind": "json",
+    "path": "hoststats",
+    "field": "pamiec_ct101.procent",
+    "warn_from": 85,
+    "hint": "sprzątanie opisuje dokumentacja CT 101"
    },
    {
     "name": "pliki stanu z CT 101",
-    "kind": "custom",
-    "fn": "homepage_stan"
+    "kind": "json",
+    "path": "hoststats",
+    "field": "kopia_stanu.wiek_s",
+    "fail_above": 600,
+    "hint": "metryki-stan w CT 101"
    },
    {
     "name": "Beszel",
@@ -214,13 +258,19 @@
   "checks": [
    {
     "name": "ping",
-    "kind": "custom",
-    "fn": "immich_ping"
+    "kind": "json",
+    "path": "immich",
+    "field": "res",
+    "is": "pong"
    },
    {
     "name": "znane zdjęcie",
-    "kind": "custom",
-    "fn": "immich_asset"
+    "kind": "gate-read",
+    "paths": [
+     "/api/assets/{asset_id}/thumbnail",
+     "/api/assets/{asset_id}/original"
+    ],
+    "bytes": 65536
    },
    {
     "name": "kontenery",
@@ -236,6 +286,34 @@
    "expect": "Immich",
    "after_deploy": true
   },
+  "dns": "immich.home",
+  "gate": {
+   "read": "/api/users/me",
+   "writes": [
+    {
+     "method": "DELETE",
+     "path": "/api/albums/00000000-0000-0000-0000-000000000000"
+    },
+    {
+     "method": "POST",
+     "path": "/api/albums",
+     "body": "{}"
+    },
+    {
+     "method": "PATCH",
+     "path": "/api/assets/00000000-0000-0000-0000-000000000000",
+     "body": "{}"
+    }
+   ],
+   "search": {
+    "path": "/api/search/metadata",
+    "body": "{\"size\": 1}"
+   }
+  },
+  "login": {
+   "protocol": "json-post",
+   "port": 2283
+  },
   "deploy": {
    "mode": "manual",
    "why": "Immich migruje bazę Postgres przy starcie, przed aktualizacją potrzebny jest zrzut `pg_dump`, a app-rollback nie cofa bazy",
@@ -246,8 +324,8 @@
   "checks": [
    {
     "name": "NOP: kopia na ASUS-ie",
-    "kind": "custom",
-    "fn": "iphone_kopia_nop"
+    "kind": "skip",
+    "why": "NOP: ASUS w dzień wyłączony, kopia wymaga telefonu; sprawdzenie wieczorem: night-check modułu iphone-kopia"
    }
   ],
   "e2e": {
@@ -274,6 +352,9 @@
    "expect": "Jellyfin|Please sign in",
    "after_deploy": true
   },
+  "login": {
+   "none": "port zamknięty zaporą CT 103 (103.fw), decyzja właściciela 21.12 (HOM-642)"
+  },
   "deploy": {
    "mode": "auto",
    "component": false,
@@ -294,8 +375,11 @@
   "checks": [
    {
     "name": "health",
-    "kind": "custom",
-    "fn": "langfuse_health"
+    "kind": "http",
+    "port": 3000,
+    "path": "/api/public/health",
+    "body": "\"OK\"",
+    "ct": "110"
    }
   ],
   "e2e": {
@@ -303,6 +387,11 @@
    "port": 8218,
    "expect": "(?i)langfuse|sign in",
    "after_deploy": true
+  },
+  "login": {
+   "protocol": "nextauth",
+   "port": 3000,
+   "ct": "110"
   },
   "deploy": {
    "mode": "manual",
@@ -339,6 +428,9 @@
    "expect": "Navidrome",
    "after_deploy": true
   },
+  "login": {
+   "none": "port zamknięty zaporą CT 103 (103.fw), decyzja właściciela 21.12 (HOM-642)"
+  },
   "deploy": {
    "mode": "auto",
    "component": false,
@@ -359,13 +451,22 @@
   "checks": [
    {
     "name": "API",
-    "kind": "custom",
-    "fn": "paperless_api"
+    "kind": "gate",
+    "path": "paperless",
+    "status": [
+     200,
+     302,
+     401,
+     403
+    ]
    },
    {
     "name": "wyszukiwanie",
-    "kind": "custom",
-    "fn": "paperless_search"
+    "kind": "gate-read",
+    "paths": [
+     "/api/documents/?page_size=1&query={query}"
+    ],
+    "count": "count"
    },
    {
     "name": "MCP",
@@ -390,6 +491,29 @@
    "port": 8202,
    "expect": "Paperless",
    "after_deploy": true
+  },
+  "gate": {
+   "read": "/api/documents/?page_size=1",
+   "writes": [
+    {
+     "method": "DELETE",
+     "path": "/api/documents/0/"
+    },
+    {
+     "method": "POST",
+     "path": "/api/tags/",
+     "body": "{}"
+    },
+    {
+     "method": "PATCH",
+     "path": "/api/documents/0/",
+     "body": "{}"
+    }
+   ]
+  },
+  "login": {
+   "protocol": "basic",
+   "port": 8000
   },
   "deploy": {
    "mode": "manual",
@@ -441,13 +565,14 @@
   "checks": [
    {
     "name": "webmail",
-    "kind": "custom",
-    "fn": "poczta_webmail"
+    "kind": "gate",
+    "path": "poczta",
+    "body": "roundcube",
+    "ignore_case": true
    },
    {
     "name": "IMAP",
-    "kind": "custom",
-    "fn": "poczta_imap"
+    "kind": "probe"
    }
   ],
   "e2e": {
@@ -563,8 +688,8 @@
   "checks": [
    {
     "name": "kontenery sejfu",
-    "kind": "custom",
-    "fn": "sejf_kontenery"
+    "kind": "containers",
+    "ct": "109"
    }
   ],
   "e2e": {
@@ -612,6 +737,7 @@
    "name": "wiedza",
    "port": 8212,
    "expect": "Wiedza",
+   "write_probe": false,
    "after_deploy": true
   },
   "deploy": {
@@ -623,8 +749,8 @@
   "checks": [
    {
     "name": "kontenery",
-    "kind": "custom",
-    "fn": "wud_krytyczne_kontenery"
+    "kind": "containers",
+    "ct": "109"
    }
   ],
   "e2e": {
@@ -654,7 +780,11 @@
   "checks": [
    {
     "name": "kontenery",
-    "kind": "containers"
+    "kind": "containers",
+    "link": {
+     "service": "garmin-fetch-data",
+     "host": "connect.garmin.com"
+    }
    }
   ],
   "e2e": {
@@ -662,6 +792,10 @@
    "port": 8215,
    "expect": "Grafana",
    "after_deploy": true
+  },
+  "login": {
+   "none": "port zamknięty zaporą CT 103 (103.fw), decyzja właściciela 21.12 (HOM-642)",
+   "name": "grafana-zdrowie"
   },
   "deploy": {
    "mode": "manual",

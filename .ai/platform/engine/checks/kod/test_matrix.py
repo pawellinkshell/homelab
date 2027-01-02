@@ -2,6 +2,8 @@
 """Tests for the Verifiability Matrix (HOM-394): .ai/verifiability-matrix.json, matrix.py,
 check_syntax.py and the oracle selection and ledger events of run_checks.py."""
 import glob
+import importlib.machinery
+import importlib.util
 import io
 import json
 import os
@@ -461,13 +463,39 @@ class TestModuleSelection(unittest.TestCase):
 
     def test_log_names_module_and_path(self):
         # HOM-1115 A4: powód w logu, np. `modul: firefly ← deploy/firefly/app.py`
-        app, op = S("firefly", "app.py"), S("merge-guard", "x.py")
+        app, op = S("firefly", "app.py"), S("codex", "x.py")  # codex: class C, no module owns it
         reasons = {r for _, s, r in run_checks.select([app], set(), m=M)
                    if s == ".ai/modules/firefly/kod/finanse/test_finanse.py"}
         self.assertTrue(any("modul: firefly ← " + app in r for r in reasons), reasons)
         reasons = {r for _, s, r in run_checks.select([op], set(), m=M)
-                   if s == S("merge-guard", "test_merge_guard.py")}
-        self.assertTrue(any("stos: merge-guard ← " + op in r for r in reasons), reasons)
+                   if s == S("codex", "test_ssh_straznik.py")}
+        self.assertTrue(any("stos: codex ← " + op in r for r in reasons), reasons)
+
+    def test_code_folders_have_an_owner(self):
+        # HOM-2235 A1, A2: K3 needs an agent for each folder; jev.py, gate.py and class C checks get none
+        modules = matrix._modules()
+
+        def owners(path):
+            return [n for n, wp in modules.items() if any(matrix._owns(w, path) for w in wp)]
+
+        folders = ("triage", "okf", "ledger", "higiena", "raport", "triaz",
+                   "gniazdo-101", "gniazdo-109", "gniazdo-110")
+        for path in [S(x, "x.py") for x in folders] + [
+                S("merge-guard", "merge_guard/x.py"), S("merge-guard", "test_merge_guard_web.py"),
+                S("jev", "measure.py"), S("jev", "results/x.jsonl")]:
+            with self.subTest(path):
+                self.assertTrue(owners(path))
+        for path in (S("jev", "jev.py"), S("jev", "gate.py"), S("checks", "matrix.py")):
+            with self.subTest(path):
+                self.assertEqual(owners(path), [])
+        # the owner's consent covers merge class A and B only
+        loader = importlib.machinery.SourceFileLoader("automerge", os.path.join(matrix.ROOT, S("pr-flow", "automerge")))
+        automerge = importlib.util.module_from_spec(importlib.util.spec_from_loader("automerge", loader))
+        loader.exec_module(automerge)
+        files = subprocess.run(["git", "ls-files", "--", *(S(x, "") for x in (*folders, "merge-guard", "jev"))],
+                               cwd=matrix.ROOT, capture_output=True, text=True, check=True).stdout.splitlines()
+        self.assertTrue(files)
+        self.assertEqual([p for p in files if owners(p) and automerge.classify(p) not in ("A", "B")], [])
 
     def test_stack_move_runs_the_stack_path_tests(self):
         # HOM-1328 A2: zakładając PR, który przenosi stos (deploy/<x>/ -> .ai/modules/<x>/kod/),
@@ -479,6 +507,21 @@ class TestModuleSelection(unittest.TestCase):
             with self.subTest(changed):
                 self.assertTrue(want <= scripts(changed, removed), changed)
                 self.assertNotIn("check-tests", oracles(changed, removed))
+
+    def test_agent_yaml_change_runs_this_test(self):
+        # HOM-2224 A1: test_matrix.py reads the write_paths of these files; `zz` is no real module
+        me = os.path.relpath(os.path.abspath(__file__), matrix.ROOT).replace(os.sep, "/")
+        for pattern in matrix.AGENTS:
+            with self.subTest(pattern):
+                self.assertIn(me, scripts([pattern.replace("*", "zz")]))
+
+    def test_agent_yaml_change_runs_no_module_tests(self):
+        # HOM-2224 A2: not every module's tests, not the whole check or agent suite
+        for pattern in matrix.AGENTS:
+            with self.subTest(pattern):
+                path = pattern.replace("*", "zz")
+                self.assertFalse({"check-tests", "agent-tests"} & oracles([path]))
+                self.assertFalse({s for s in scripts([path]) if s.startswith((S("beets"), S("poczta"), S("firefly")))})
 
     def test_script_listed_once(self):
         # a stack or module oracle drops scripts a matrix oracle already runs (pve-op-tests)

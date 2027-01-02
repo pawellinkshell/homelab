@@ -4,7 +4,7 @@ description: Engine part pr-flow - the path of a PR from CI to merge and deploy 
 domain: agent-factory
 code_refs: [.ai/platform/engine/pr-flow/kod/**]
 docs: [.ai/platform/standards/handoff/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-31T11:55:56Z}
+generated: {by: claude-code/homelab, at: 2027-01-02T03:38:47Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: pr-flow (merge-guard and the PR path)
@@ -20,9 +20,10 @@ Part of [engine](../card.md). Runs in [claude](okf:infra/compute/claude) (CT 103
 - Merge classes A/B/C come from the changed paths in `.ai/platform/engine/pr-flow/kod/klasy.json` (`.github/CODEOWNERS` generated from it); merge only through `.ai/platform/engine/pr-flow/kod/automerge` or the owner. [card agent-workflow; `CLAUDE.md` „Changes to the repo”]
 - A review B FAIL ends its run `failed`; the owner's dismissal (root file, one line per PR and head) passes it in `automerge` only when the verdict is the sole reason (HOM-2024). [card [pr-review](../../../okf/pr-review.md)]
 - Jev measurement data, exactly `.ai/platform/engine/jev/kod/data/<name>.jsonl`, needs no deploy plan (`etap2`) and no agent `write_paths` (K3 of `recenzja-b`); K1 and K2 still judge it, and any other path in the PR is judged as before (HOM-2052). [card [pr-review](../../../okf/pr-review.md)]
+- A unit whose `deploy-exception.yaml` ends `policy.none` with „nothing is installed on a host” needs no deploy plan and holds no label `do-wdrożenia`. `etap2` and `pr-utworz` read the record from `origin/main`, `pr-etykiety` from its own checkout; all three use `nothing_installed()` of `etap2`, and a missing or unreadable record exempts nothing (HOM-2276). [card [pr-review](../../../okf/pr-review.md)]
 - PR timer `pr-powiadomienia` (CT 103): conflict auto-merge, red CI loop, draft → ready, owner merges; starts no review. Session hook: card [pr-watch](../../../okf/pr-watch.md). [card [pr-timer](../../../okf/pr-timer.md)]
 - Ledger: `.ai/platform/engine/ledger/kod/zdarzenie` appends JSONL events in CT 103 and never rewrites them; it is the source of truth for what the factory did. [cards [event-ledger](../../../okf/event-ledger.md), [event-names](../../../okf/event-names.md), [event-hosts](../../../okf/event-hosts.md)]
-- Owner side without a session (supervisor brake, owner inbox, triage, hygiene scan, weekly metrics): card [owner-loop](../../../okf/owner-loop.md) and the cards it links.
+- Owner side without a session (supervisor brake, hung sessions and the `hold` exception, owner inbox, triage, hygiene scan, weekly metrics): card [owner-loop](../../../okf/owner-loop.md) and the cards it links.
 - pve-op component `pr-flow` (`kod/`): `nadzorca` and `pr-powiadomienia` with their timers; `ssh pve-op deploy pr-flow` (HOM-1781). [kod/README.md]
 - `macierz gather` time (HOM-1880, `cProfile` on CT 103): ~13 min came from `affected-paths` `matches()` scanning every tracked file ~6000 times per issue; `macierz` now passes one file list to `compute(files=…)` and `matches()` caches per list (~9 s for 165 issues). [`.ai/platform/engine/pr-flow/kod/affected-paths` `matches`; `.ai/platform/engine/pr-flow/kod/test_affected_paths.py` `MatchesCache`]
 - `macierz` rule `running` also covers sessions outside CT 103 (HOM-2131): a comment line `agent-key: <x>-start-<n>` (also `-zajete-`, `-zajete2-`) with the issue's number claims it for 12 h (`SLAD_H`), `<x>-koniec-<n>` frees it; the newest trace decides, read from all `agent-key` comments of the last 12 h, so a later comment cannot hide it. [`.ai/platform/engine/pr-flow/kod/macierz` `claim`; `.ai/platform/engine/pr-flow/kod/test_macierz.py`]

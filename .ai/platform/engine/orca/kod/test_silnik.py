@@ -783,6 +783,12 @@ class HomelabPrTest(Base):
                     'cat >> "%s"\necho "{}"\n' % (log, log, log, flaky,
                                                   "echo '{'; exit 0" if bad else "exit 1", answer, log))
         os.chmod(orca, 0o755)
+        # the pauses between reads are recorded, not waited for
+        slept, stub = os.path.join(self.tmp.name, "slept"), os.path.join(self.tmp.name, "bin", "sleep")
+        os.mkdir(os.path.dirname(stub))
+        with open(stub, "w") as f:
+            f.write('#!/bin/sh\necho "$@" >> "%s"\n' % slept)
+        os.chmod(stub, 0o755)
         node = {n["id"]: n for n in self.wf["nodes"]}[node_id]
         eng = self.engine(graph([START, node, OK, FAILED], [
             {"from": "start", "to": node_id}, {"from": node_id + ".pass", "to": "ok"},
@@ -797,15 +803,13 @@ class HomelabPrTest(Base):
             with open(answer, "w", encoding="utf-8") as f:
                 json.dump({"ok": True, "result": {"comments": [
                     {"body": b.replace("{run}", eng.run["id"])} for b in seen]}}, f)
-        old = os.environ.get("ORCA_BIN")
-        os.environ["ORCA_BIN"] = orca
-        try:
+        path = os.path.dirname(stub) + os.pathsep + os.environ["PATH"]
+        with mock.patch.dict(os.environ, {"ORCA_BIN": orca, "PATH": path}):
             run = eng.walk()
-        finally:
-            if old is None:
-                del os.environ["ORCA_BIN"]
-            else:
-                os.environ["ORCA_BIN"] = old
+        self.slept = []
+        if os.path.exists(slept):
+            with open(slept) as f:
+                self.slept = f.read().split()
         out = self.check_output(run, node_id)[0]
         calls = open(log, encoding="utf-8").read() if os.path.exists(log) else ""
         return run, out, calls
@@ -873,6 +877,7 @@ class HomelabPrTest(Base):
                                               seen=[], flaky=flaky, bad=bad)
                 self.assertEqual("comment add" in calls, writes, calls)
                 self.assertEqual(calls.count("--comments"), 3, calls)
+                self.assertEqual(self.slept, ["2", "2"])
                 self.assertEqual(run["end"], "failed", out)
 
     def test_raport_fallback_writes_only_after_a_clean_parse(self):

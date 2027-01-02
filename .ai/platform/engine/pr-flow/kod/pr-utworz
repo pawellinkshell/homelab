@@ -340,6 +340,11 @@ def diff_files(base, head):
     return files
 
 
+def unified_diff(base, head):
+    return cf.git("diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "-U3", "--src-prefix=a/",
+                  "--dst-prefix=b/", "%s...%s" % (base, head))
+
+
 def delta_findings(body, files, paths, base, head):
     """HOM-1131 A3: the card delta against the base...head diff and the cards of `head` (the commit,
     never the working tree). `paths` are the cards the delta must name. Front matter that cannot be
@@ -362,8 +367,7 @@ def delta_findings(body, files, paths, base, head):
                 before = show(cf.git("merge-base", base, head).strip(), f.get("previous_filename") or c)
             if okf.parse_card(texts[c])[1] and (texts[c].startswith("---") or before.startswith("---")):
                 out.append("E: front matter of %s cannot be read" % c)
-    diff = cf.git("diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "-U3", "--src-prefix=a/",
-                  "--dst-prefix=b/", "%s...%s" % (base, head))
+    diff = unified_diff(base, head)
     # a card the check had to skip („not checked” warning) blocks too
     return out + [f.replace(kd.WARNING, "E: ", 1)
                   for f in kd.delta_findings([body], paths, diff=diff, card_texts=texts)]
@@ -447,9 +451,11 @@ def validate(a, t, base=None, tip=None, published=None):
         raise Usage("class changes %s->%s: push first, then run pr-utworz --edytuj" % (cf.klasa(old), klasa))
     cards = cf.dowody().changed_cards(changed_paths(files + old))
     wdrozenie, policy = text_arg(a.wdrozenie), None
-    if klasa == "B" and etap2.deploy_targets(files):  # the policy of main, fetched (HOM-1143)
+    exempt = ()
+    if klasa == "B" and etap2.deploy_targets(files + old):  # the policy of main, fetched (HOM-1143)
         policy = etap2.policy_source()
-        step = etap2.step_text(etap2.deploy_targets(files), etap2.parse_policy(policy[0]))
+        exempt = etap2.exempt_units(files + old)  # after the fetch (HOM-2276)
+        step = etap2.step_text(etap2.deploy_targets(files, exempt), etap2.parse_policy(policy[0]))
         wdrozenie = with_step(wdrozenie, step)
     body = build_body(a.issue, joined(a.zmiany), parse_dowody(a.dowod), parse_delty(a.delta),
                       joined(a.uwagi), klasa, cards, wdrozenie, text_arg(a.eval))
@@ -464,10 +470,16 @@ def validate(a, t, base=None, tip=None, published=None):
     more += delta_findings(body, files, changed_paths(files + old), base, t.head)
     if published:
         more += delta_findings(body, old, changed_paths(files + old), tip, published)
+    # HOM-2222: pr-review stops on a missing deploy command in every class (etap2's plan below: class B only)
+    kd = cf.dowody()
+    klasy = kd.load_repo(cf.ROOT)[0]
+    for diff, lo, hi in ((files, base, t.head), (old, tip, published)):
+        if diff:
+            more += kd.deploy_findings([body], changed_paths(diff), klasy, unified_diff(lo, hi))
     found += [f for f in dict.fromkeys(more) if f not in found]
     # The whole body, as pr-review reads it: the deploy plan blocks before create and edit (HOM-1143 A4).
     # An edit keeps the body for the published head until the push, so that diff needs a true plan too (B5).
-    braki = list(dict.fromkeys(b for diff in (files, old) for b in etap2.plan(body, diff, klasa, policy)["braki"]))
+    braki = list(dict.fromkeys(b for diff in (files, old) for b in etap2.plan(body, diff, klasa, policy, exempt)["braki"]))
     if braki:
         found.append("E: plan wdrożenia: brak %s (etap2; w pliku dla --wdrozenie: `%s`, część `Wdrożenie:` wstawia pr-utworz)"
                      % ("; ".join(braki), etap2.LABEL_FORM))

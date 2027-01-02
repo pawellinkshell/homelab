@@ -8,7 +8,7 @@ It also checks that the browser reaches nothing but the gate (internet, other LA
 Usage (from CT 103 or CT 104, stdlib only, needs ~/.config/homelab/bramka-token):
     python3 .ai/platform/services/smoke/kod/e2e.py                 # every check
     python3 .ai/platform/services/smoke/kod/e2e.py --list
-    python3 .ai/platform/services/smoke/kod/e2e.py --stos immich    # only the pages of one stack or component
+    python3 .ai/platform/services/smoke/kod/e2e.py --stos bramka    # only the pages of one stack or component
     python3 .ai/platform/services/smoke/kod/e2e.py --json
     python3 .ai/platform/services/smoke/kod/e2e.py --pokaz http://192.168.51.25:8202/   # print the page snapshot
     python3 .ai/platform/services/smoke/kod/e2e.py --zapisz PATH   # summary in the smoke.json tile format
@@ -269,9 +269,10 @@ def page_errors(url):
 # no port beyond the MCP one (CT 103 egress firewall, HOM-247). :8200 is the gate's own health
 # port without an app behind it: no probe there.
 ZAPIS_PATH = "/zz-e2e-zapis"
-# wiedza: its CSP (default-src 'none', .ai/modules/wiedza/kod/nginx.conf) makes the browser refuse every
-# fetch, so the probe never reaches the gate (HOM-1342); its nginx answers 405 to writes anyway.
-ZAPIS = [name for name in STRONY if name not in ("bramka", "wiedza")]
+# `write_probe: false` in a contract: the page's CSP makes the browser refuse every fetch, so the
+# probe never reaches the gate (HOM-1342).
+ZAPIS = [name for name in STRONY if name != "bramka"
+         and name not in {p["name"] for p in E2E.values() if p.get("write_probe") is False}]
 ZAPIS_JS = ("async () => { const out = []; for (const m of ['POST', 'PUT', 'DELETE']) { try { "
             "const r = await fetch('" + ZAPIS_PATH + "', {method: m, cache: 'no-store', "
             "headers: {'Content-Type': 'application/json'}, body: m === 'DELETE' ? undefined : '{}'}); "
@@ -371,6 +372,9 @@ BEZ_E2E = {
     "lab": "Caddy z HTTPS dla lab.home; przeglądarka nie sięga HTTPS („HTTPS zablokowany”)",
     "straznik-lacza": "strażnik łącza Lenovo, bez WWW",
     "nvme-lenovo": "usługi NVMe na Lenovo, bez WWW",
+    "krytyczne": "jednostki zapory CT 109, bez WWW (HOM-2248)",
+    "merge-guard": "usługi w CT 103, sprawdzane testami jednostek (HOM-2248)",
+    "zapora-agentow": "reguły zapory CT 103, bez WWW (HOM-2248)",
     **dict.fromkeys(("gniazdo-101", "gniazdo-109", "gniazdo-110"),
                     "pośredniki gniazda Dockera i agent Beszela, bez WWW (HOM-2144)"),
     **{stack: p["none"] for stack, p in E2E.items() if "none" in p},

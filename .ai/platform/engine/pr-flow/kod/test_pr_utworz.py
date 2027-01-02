@@ -19,6 +19,16 @@ _spec = importlib.util.spec_from_loader("pr_utworz", _loader)
 pu = importlib.util.module_from_spec(_spec)  # type: ignore[arg-type]
 _loader.exec_module(pu)
 cf = pu.cf
+NO_RECORD = mock.patch.object(pu.etap2, "exception_at", return_value=None)  # no unit test reads git of this repo
+
+
+def setUpModule():
+    NO_RECORD.start()
+
+
+def tearDownModule():
+    NO_RECORD.stop()
+
 
 ISSUE = "HOM-9\n\n## Kryteria akceptacji\n\n* A1: one\n* A2: two\n"
 FILES = [{"filename": ".ai/okf/pr-review.md", "status": "modified"},
@@ -237,6 +247,40 @@ class EditBeforePush(Repo):
         self.assertTrue(branch.called)
 
 
+class DeployCommand(Repo):
+    """HOM-2222: a missing deploy command stops a class C body too, at create and `--edytuj`."""
+    CHANGE = {
+        "deploy/spliit/compose.yml": ("a: 1\n", "a: 2\n"),
+        "CLAUDE.md": ("x\n", "y\n"),
+        ".ai/platform/engine/pr-flow/kod/klasy.json": ('{"stosy": ["spliit"]}\n',) * 2,
+    }
+
+    def findings(self, wdrozenie, edit=False):
+        found = []
+
+        def seen(*args, **kw):
+            result = real(*args, **kw)
+            found.append(result[0])
+            return result
+
+        real = pu.validate
+        with mock.patch.object(pu, "validate", side_effect=seen):
+            if edit:
+                with mock.patch.object(pu, "pushed", lambda *a: True), \
+                        mock.patch.object(pu, "target_repo", return_value="me/homelab"), \
+                        mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")), \
+                        mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")):
+                    self.run_main(self.CHANGE, "--zmiany", "Z.", "--wdrozenie", wdrozenie, mode=("--edytuj", "7"))
+            else:
+                self.run_main(self.CHANGE, "--zmiany", "Z.", "--wdrozenie", wdrozenie)
+        return [f for f in found[-1] if f.startswith("E: deploy command missing")]
+
+    def test_class_c_body_without_the_command_is_a_finding(self):
+        for edit in (False, True):
+            self.assertEqual(len(self.findings("ręcznie", edit)), 1, edit)
+            self.assertEqual(self.findings("`ssh pve-op app-deploy spliit`", edit), [], edit)
+
+
 class DeployPlan(Repo):
     """A class B deploy change: pr-utworz writes the deploy step itself and stops a bad plan before it sends
     anything (HOM-732, HOM-1143 A2, A4)."""
@@ -279,6 +323,26 @@ class DeployPlan(Repo):
         self.assertIn("Wdrożenie: `ssh pve-op app-deploy spliit`; " + self.REST, out)
         code, _, err, send, _ = self.plan_run(self.REST, mode=())
         self.assertEqual((code, send.call_count), (0, 1), err)
+
+    def test_a_unit_with_nothing_installed_gets_no_step(self):
+        """HOM-2276 A1, A4: main's deploy-exception.yaml takes the unit out of the step and of the plan."""
+        ledger = {".ai/platform/engine/ledger/kod/zdarzenie": ("a\n", "b\n")}
+        record = b"policy:\n  none: 'run from main-ro; nothing is installed on a host'\n"
+        def main_has(data):
+            return mock.patch.object(pu.etap2, "exception_at",
+                                     side_effect=lambda unit, *a: data if unit.endswith("/ledger") else None)
+        with main_has(record):
+            own = "Wdrożenie: scalenie do main, CT 103 uruchamia z main-ro"  # check_forma wants the line, not a command
+            code, out, err, _, _ = self.plan_run(own, ledger)
+            self.assertEqual(code, 0, err)
+            self.assertIn("\n" + own + "\n", out)
+            code, out, err, _, _ = self.plan_run(self.REST, {**ledger, **self.CHANGE})
+            self.assertEqual(code, 0, err)
+            self.assertIn("Wdrożenie: `ssh pve-op app-deploy spliit`; " + self.REST, out)
+        with main_has(None):
+            code, _, err, _, _ = self.plan_run(own, ledger)
+            self.assertEqual(code, 1)
+            self.assertIn("ledger nie ma w policy.toml", err)
 
     def test_a_component_gets_deploy_not_app_deploy(self):
         change = {"deploy/homepage/x.py": ("a = 1\n", "a = 2\n")}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for the agent activity counters in update-report (HOM-133).
+"""Tests for update-report: VM versions (HOM-2239) and agent activity counters (HOM-133).
 Run: python3 .ai/infra/updates/update-report/kod/test_update_report.py"""
 import datetime
 import importlib.machinery
@@ -8,6 +8,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 loader = importlib.machinery.SourceFileLoader("update_report", os.path.join(HERE, "update-report"))
@@ -24,6 +25,29 @@ def jsonl(path, rows, junk=False):
             f.write("not json\n")
         for r in rows:
             f.write(json.dumps(r) + "\n")
+
+
+class VmGuests(unittest.TestCase):
+    LIST = ("      VMID NAME                 STATUS     MEM(MB)    BOOTDISK(GB) PID\n"
+            "       100 first                running    4096              32.00 1234\n"
+            "       120 second               stopped    2048              16.00 0\n"
+            "       121 no-agent             running    2048              16.00 99")
+
+    def fake_run(self, cmd, timeout=60):
+        if cmd == ["qm", "list"]:
+            return 0, self.LIST
+        if cmd == ["qm", "agent", "100", "get-osinfo"]:
+            return 0, json.dumps({"result": {"pretty-name": "Some OS 18.4", "version-id": "18.4"}})
+        return 255, "QEMU guest agent is not running"
+
+    def test_running_vms_by_vmid(self):
+        with mock.patch.object(ur, "run", self.fake_run):
+            self.assertEqual(ur.vm_guests(), {"100": {"os": "Some OS 18.4", "os_version": "18.4"},
+                                              "121": {"os": None}})
+
+    def test_qm_failure_is_empty(self):
+        with mock.patch.object(ur, "run", lambda cmd, timeout=60: (1, "error")):
+            self.assertEqual(ur.vm_guests(), {})
 
 
 class Agents(unittest.TestCase):

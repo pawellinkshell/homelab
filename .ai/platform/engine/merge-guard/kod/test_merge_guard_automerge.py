@@ -36,6 +36,13 @@ MERGE_SHA = "m" * 40
 LIVE_ALL = base.LIVE_ALL
 AB = frozenset({"A", "B"})
 ISSUE_URL = "https://linear.app/x/issue/HOM-900/wdrozenie-homepage"
+# the real stderr of a merge refused by the protection of main (only the PR number is changed)
+POLICY_REFUSAL = (
+    "automerge: gh pr merge failed: X Pull request pawellinkshell/homelab#1 is not mergeable: the "
+    "base branch policy prohibits the merge.\n"
+    "To have the pull request merged after all the requirements have been met, add the `--auto` "
+    "flag.\nTo use administrator privileges to immediately merge the pull request, add the "
+    "`--admin` flag.")
 
 
 def load_file(name, path):
@@ -994,6 +1001,58 @@ class SameTick(K5Harness):
         self.tick(src)
         self.assertEqual(len(self.calls.merges), 2)
         self.assertEqual(self.done("AUTOMERGE")[-1]["outcome"], "merged")
+
+    def test_hom847_a1_a_branch_protection_refusal_stores_no_unknown(self):
+        """HOM-847 A1: the whole stderr of a real refusal by the protection of main (the required
+        `merge-guard` status not seen yet): nothing stored, the merge runs again."""
+        self.calls.merge_rc = [(5, POLICY_REFUSAL), (5, POLICY_REFUSAL), 0]
+        src = base.FakeSource([self.ready(67, "A")])
+        self.github.files[67] = [".ai/okf/a.md"]
+        for _ in range(2):
+            self.tick(src)
+            self.assertEqual(self.executor.stored(67), ())
+        self.tick(src)
+        self.assertEqual([x["outcome"] for x in self.done("AUTOMERGE")],
+                         ["api_transient", "api_transient", "merged"])
+
+    def test_hom847_a1_a_refusal_that_never_ends_is_still_reported(self):
+        """HOM-847 A1: no endless loop: past the window the refusal is a stored `nieznane`."""
+        self.calls.merge_rc = [(5, POLICY_REFUSAL)]
+        src = base.FakeSource([self.ready(68, "A")])
+        self.github.files[68] = [".ai/okf/a.md"]
+        for _ in range(ex.MAX_API_RETRIES + 1):
+            self.assertEqual(self.executor.stored(68), ())
+            self.tick(src)
+        self.assertEqual([r.state for r in self.executor.stored(68)], [State.UNKNOWN])
+
+    def test_hom847_a1_a_merge_conflict_is_not_passing(self):
+        text = ("automerge: gh pr merge failed: X Pull request pawellinkshell/homelab#1 is not "
+                "mergeable: the merge commit cannot be cleanly created.")
+        self.assertFalse(ex.github_api_transient(5, text))
+
+    def test_hom847_a2_the_note_after_the_merge_is_never_given_up(self):
+        """HOM-847 A2: the note is tried on MAX_FAILS ticks, then with the reporter's gap; an entry
+        latched by older code (3 failures, no next try) is written again."""
+        _, src = self.to_merge(69, "A")
+        self.merged_out(src, 69)
+        [entry] = self.executor.state["wdrozenia"].values()
+        entry.update(note_sig=None, note_fails=3)  # as older code left it
+        tries = []
+
+        def note(pr, comment_id, body):
+            tries.append(self.now)
+            raise gr.WriteError("HTTP 502", 502)
+
+        with mock.patch.object(self.reporter, "note", note):
+            for _ in range(36):  # 3 h
+                self.tick(src)
+        gaps = [b - a for a, b in zip(tries, tries[1:])]
+        self.assertEqual(gaps[:gr.MAX_FAILS + 1], [300, 300, gr.BACKOFF_BASE, 2 * gr.BACKOFF_BASE])
+        self.assertEqual(set(gaps[gr.MAX_FAILS + 1:]), {gr.BACKOFF_MAX})
+        before = len(self.notes(69))
+        for _ in range(gr.BACKOFF_MAX // 300 + 1):
+            self.tick(src)
+        self.assertEqual(len(self.notes(69)), before + 1)  # written once, then quiet
 
 
 class FakeGit:
