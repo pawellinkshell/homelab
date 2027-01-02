@@ -16,7 +16,7 @@ spec = importlib.util.spec_from_file_location("po_scaleniu", HERE / "po_scaleniu
 ps = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ps)
 
-OPEN_DEPLOYS = getattr(ps, "open_deploys", None)  # the real one, PerStack replaces it
+OPEN_DEPLOYS, DEPLOYED_STACKS = ps.open_deploys, ps.deployed_stacks  # the real ones, PerStack replaces them
 NOW = dt.datetime(2026, 12, 10, 12, 0, tzinfo=dt.timezone.utc)
 SHA = "a" * 40
 OLD = "b" * 40
@@ -490,7 +490,7 @@ class PerStack(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.calls, self.deploys = [], []
+        self.calls, self.deploys, self.done = [], [], set()
 
         def fake_linear(*args, body):
             self.calls.append((args, body))
@@ -498,6 +498,7 @@ class PerStack(unittest.TestCase):
         for p in (mock.patch.object(ps, "STATE", Path(self.tmp.name) / "stan.json"),
                   mock.patch.object(ps, "linear", fake_linear),
                   mock.patch.object(ps, "open_deploys", lambda: self.deploys),
+                  mock.patch.object(ps, "deployed_stacks", lambda: self.done),
                   mock.patch.object(ps, "SUMMARY_ISSUE", "HOM-1")):
             p.start()
             self.addCleanup(p.stop)
@@ -545,13 +546,33 @@ class PerStack(unittest.TestCase):
         made = self.cykl(self.waiting(901, self.FIREFLY, self.PAPERLESS))
         self.assertEqual([m[:2] for m in made], [("create", "audyt-po-scaleniu:niewdrozony:paperless:901")])
 
-    def test_linear_silent_keeps_the_pr_queued(self):  # A4
+    def test_linear_or_pve_op_silent_keeps_the_pr_queued(self):  # A4
         def silent():
-            raise RuntimeError("Linear: timeout")
-        with mock.patch.object(ps, "open_deploys", silent):
-            self.assertEqual(self.cykl(self.waiting(901, self.FIREFLY), rc=1), [])
-        self.assertEqual(list(ps.load_state()["oczekujace"]), ["audyt-po-scaleniu:niewdrozony:901:firefly"])
+            raise RuntimeError("timeout")
+        for source in ("open_deploys", "deployed_stacks"):
+            with mock.patch.object(ps, source, silent):
+                self.assertEqual(self.cykl(self.waiting(901, self.FIREFLY), rc=1), [])
+            self.assertEqual(list(ps.load_state()["oczekujace"]), ["audyt-po-scaleniu:niewdrozony:901:firefly"])
         self.assertEqual(len(self.cykl(self.waiting(901, self.FIREFLY))), 1)
+
+    def test_deployed_stack_is_not_reported_while_another_one_waits(self):
+        self.done = {"firefly"}
+        made = self.cykl(self.waiting(901, self.FIREFLY, self.PAPERLESS))
+        self.assertEqual([m[1] for m in made], ["audyt-po-scaleniu:niewdrozony:paperless:901"])
+        # every stack deployed, the label still on: the PR must not vanish
+        self.done = {"firefly", "paperless"}
+        made = self.cykl(self.waiting(901, self.FIREFLY, self.PAPERLESS))
+        self.assertEqual([m[1] for m in made], ["audyt-po-scaleniu:niewdrozony:firefly:901"])
+
+    def test_deployed_stacks_come_from_drift(self):
+        drift = {"components": [{"name": "firefly", "state": "differs"}, {"name": "paperless", "state": "ok"}]}
+        with mock.patch.object(ps.subprocess, "run", side_effect=[
+                subprocess.CompletedProcess([], 1, json.dumps(drift), ""),
+                subprocess.CompletedProcess([], 0, "nothing to do: x\n", "")]):
+            self.assertEqual(DEPLOYED_STACKS(), {"paperless", "pve-op"})
+        refused = subprocess.CompletedProcess([], 1, "", "backup window")
+        with mock.patch.object(ps.subprocess, "run", return_value=refused), self.assertRaises(RuntimeError):
+            DEPLOYED_STACKS()
 
     def test_later_pr_joins_the_open_audit_issue(self):
         key = self.cykl(self.waiting(901, self.FIREFLY))[0][1]
@@ -578,13 +599,12 @@ class PerStack(unittest.TestCase):
         def page(ident, more):
             return subprocess.CompletedProcess([], 0, json.dumps({"issues": {
                 "nodes": [{"identifier": ident}], "pageInfo": {"hasNextPage": more, "endCursor": "c1"}}}), "")
-        real = OPEN_DEPLOYS
         with mock.patch.object(ps.subprocess, "run", side_effect=[page("HOM-1", True), page("HOM-2", False)]) as r:
-            self.assertEqual([i["identifier"] for i in real()], ["HOM-1", "HOM-2"])
+            self.assertEqual([i["identifier"] for i in OPEN_DEPLOYS()], ["HOM-1", "HOM-2"])
             self.assertIn('after: "c1"', r.call_args[0][0][-1])
         for bad in (subprocess.CompletedProcess([], 5, "", "x"), subprocess.CompletedProcess([], 0, "{}", "")):
             with mock.patch.object(ps.subprocess, "run", return_value=bad), self.assertRaises(RuntimeError):
-                real()
+                OPEN_DEPLOYS()
 
 
 class ReadOnly(unittest.TestCase):
