@@ -1989,6 +1989,18 @@ class MergeGuardHasTheHeadTest(unittest.TestCase):
         self.assertEqual(self.waited(isDraft=True), ("", 0))
         self.assertEqual(self.waited(headRefName="renovate/x"), ("", 0))
 
+    def test_status_age_limit_is_exact(self):
+        """A2: a status aged exactly MG_FRESH still counts; one second more is a dead merge-guard."""
+        mod = pr_review_module()
+        mod.GH = str(self.tmp / "gh")
+        now = 1_800_000_000
+        self.checklist()
+        for age, answer in ((mod.MG_FRESH - 1, "yes"), (mod.MG_FRESH, "yes"), (mod.MG_FRESH + 1, "no")):
+            with self.subTest(age=age), mock.patch.object(time, "time", return_value=now), \
+                    mock.patch.dict(os.environ, {"FAKE_DIR": str(self.tmp)}):
+                self.status(age=age)
+                self.assertEqual(mod.merge_guard_status(87, SHA)[0], answer)
+
     def test_checklist_of_someone_else_is_not_merge_guards(self):
         self.status()
         self.checklist(author="NONE")
