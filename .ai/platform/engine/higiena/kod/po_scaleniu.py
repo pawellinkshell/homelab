@@ -11,7 +11,8 @@ Finds three kinds of findings and reports each new one as one Linear issue:
                        `review_run: docs-only`, HOM-866)
   (b) niewdrozony      a PR merged more than 24 h ago that still has the label `do-wdrożenia`;
                        one issue per waiting stack with its PRs, none for a PR that an open deploy
-                       task of that stack names (HOM-2272)
+                       task of that stack names (HOM-2272) or that is older than the oldest change
+                       the stack still waits for (HOM-2308)
   (c) sprzeczna-etykieta  a `recenzja:pass|fail` label that disagrees with the latest review
                        verdict for the PR head (registry, else trusted marker; e.g. `recenzja:pass` after a later FAIL), or such a
                        label on a merged PR whose head has no review marker at all
@@ -77,6 +78,7 @@ KIND_TITLE = {
     "sprzeczna-etykieta": "Etykieta recenzji sprzeczna z werdyktem",
 }
 STACK_TITLE = "Audyt po scaleniu: wdrożenie stosu %s czeka"   # `covering` must recognise it
+LABEL_TITLE = "Audyt po scaleniu: wdrożenie stosu %s, do sprawdzenia sama etykieta"   # the same
 DEPLOYS_QUERY = """{ issues(first: 50%s, filter: {team: {key: {eq: "HOM"}}, title: {containsIgnoreCase: "wdroż"},
   state: {type: {nin: ["completed", "canceled", "duplicate"]}}}) { pageInfo { hasNextPage endCursor }
   nodes { identifier title description comments(first: 100) { nodes { body } } } } }"""
@@ -286,14 +288,14 @@ def find_unreviewed(merged, runs, docs_only=frozenset()):
 
 
 def stacks_of(pr):
-    """(stack, True when it has a file `pve-op drift` does not compare) for each stack a labelled PR waits
+    """(stack, its files for which `pve-op drift` proves nothing) for each stack a labelled PR waits
     for, by the rules that set the label; stack None = unknown (none found, or GitHub cut the file list)."""
     files = [{"filename": f["path"], "status": "removed" if f.get("changeType") == "DELETED" else ""}
              for f in pr.get("files") or []]
     pe = pr_flow("pr-etykiety")
-    stacks = [(s, pe.drift_blind([row[0] for row in pe.stack_files(files) if row[1] == s]))
+    stacks = [(s, [row[0]["filename"] for row in pe.stack_files(files) if row[1] == s and pe.drift_blind([row[0]])])
               for s in sorted(pe.deploy_dirs(files))]
-    return stacks + [(None, True)] * (not stacks or len(files) < pr.get("changedFiles", 0))
+    return stacks + [(None, [])] * (not stacks or len(files) < pr.get("changedFiles", 0))
 
 
 def find_undeployed(labelled, now):
@@ -309,7 +311,7 @@ def find_undeployed(labelled, now):
                 f = finding("niewdrozony", pr, ":" + stack if stack else "",
                             "%sscalony %s (%d h temu), nadal `%s`"
                             % ("stos `%s`, " % stack if stack else "", pr["mergedAt"], int(hours), DO_WDROZENIA))
-                out.append(dict(f, stos=stack, reczny=by_hand))
+                out.append(dict(f, stos=stack, reczne=by_hand, scalony=pr["mergedAt"]))
     return out
 
 
@@ -336,7 +338,16 @@ def stack_issue(stack, deploys):
                  if "`agent-key: %s:niewdrozony:%s:" % (KEY, stack) in (i.get("description") or "")), None)
 
 
-def stack_body(stack, group):
+def stack_body(stack, group, label_only=False):
+    if label_only:
+        return ("Audyt po scaleniu (HOM-799): według `pve-op drift` stos `%s` jest zgodny z `main`, a te PR-y nadal "
+                "mają etykietę `%s`. Do sprawdzenia została sama etykieta:\n\n%s\n\n"
+                "Przy każdym PR-ze są pliki, dla których `drift` niczego nie dowodzi: nie porównuje ich albo służą do "
+                "budowy obrazu. Gdy taki plik nie trafia na hosta albo jego wersja już tam działa, wystarczy zmienić "
+                "etykietę na `wdrożone`. Audyt tylko wykrywa."
+                % (stack, DO_WDROZENIA, "\n".join("- #%d %s: %s" % (
+                    f["pr"], f["url"], ", ".join("`%s`" % p for p in f["reczne"]) or "brak takich plików")
+                    for f in group)))
     return ("Audyt po scaleniu (HOM-799): te PR-y są scalone i czekają na wdrożenie stosu `%s`:\n\n%s\n\n"
             "Audyt tylko wykrywa; wdrożenie to osobny krok."
             % (stack, "\n".join("- #%d %s (%s)" % (f["pr"], f["url"], f["detail"]) for f in group)))
@@ -465,12 +476,14 @@ def open_deploys():
 
 
 def deployed_stacks():
-    """Stacks that `pve-op drift json` shows as deployed from main. RuntimeError when it does not answer."""
+    """(stacks that `pve-op drift json` shows as deployed from main, {stack that differs: time of its oldest
+    change not deployed}). RuntimeError when it does not answer."""
     r = subprocess.run(["ssh", "pve-op", "drift", "json"], stdin=subprocess.DEVNULL,
                        capture_output=True, text=True, timeout=600)
     try:   # its exit code says whether anything differs, so only the answer counts
         rows = json.loads(r.stdout)["components"] + [pr_flow("pr-etykiety").self_update_row()]
-        return {c["name"] for c in rows if c["state"] == "ok"}
+        return ({c["name"] for c in rows if c["state"] == "ok"},
+                {c["name"]: parse_ts(c["oldest"]) for c in rows if c["state"] == "differs" and c.get("oldest")})
     except (ValueError, KeyError, TypeError) as e:
         raise RuntimeError("pve-op drift json: unexpected answer (%r) %s" % (e, r.stderr.strip()[:200]))
 
@@ -588,14 +601,23 @@ def recheck_pending(pending, findings, known, seen, recheck):
     return ok
 
 
-def holding(findings, done):
+def holding(findings, done, oldest):
     """Keys of the findings that hold the label of their PR: its stacks that drift does not show as
-    deployed; when all are, those with a file copied by hand; else the first, so the PR cannot vanish."""
+    deployed; when all are, those with a file copied by hand; else the first, so the PR cannot vanish.
+    A stack that differs only by changes newer than the PR has the PR deployed (HOM-2308): it is never
+    reported, and the first is not either, since the deploy of that stack clears the label."""
+    # shortcut: `oldest` has no date for a file that differs only in mode or owner; date it in pve-op if one is missed
+    def newer(f):
+        return not f["reczne"] and f["stos"] in oldest and oldest[f["stos"]] > parse_ts(f["scalony"])
     prs = {}
     for f in findings:
         prs.setdefault(f["pr"], []).append(f)
-    return {f["key"] for rows in prs.values() for f in (
-        [f for f in rows if f["stos"] not in done] or [f for f in rows if f["reczny"]] or rows[:1])}
+    out = set()
+    for rows in prs.values():
+        left = [f for f in rows if not newer(f)]
+        out |= {f["key"] for f in ([f for f in left if f["stos"] not in done] or [f for f in left if f["reczne"]]
+                                   or (rows[:1] if left == rows else []))}
+    return out
 
 
 def stack_jobs(waiting, findings, created):
@@ -604,7 +626,8 @@ def stack_jobs(waiting, findings, created):
     and the label is still on, the next run reports it (HOM-2272). So is a stack that does
     not hold the label. `findings`: every stack finding, also those filed before."""
     deploys, groups = open_deploys(), {}
-    hold = holding({f["key"]: f for f in findings + waiting}.values(), deployed_stacks())
+    done, oldest = deployed_stacks()
+    hold = holding({f["key"]: f for f in findings + waiting}.values(), done, oldest)
     for f in waiting:
         if f["key"] not in hold:
             continue
@@ -619,8 +642,10 @@ def stack_jobs(waiting, findings, created):
         # the newest PR in the key: the key of a closed issue must not swallow the next PRs
         key = "%s:niewdrozony:%s:%d" % (KEY, stack, max(f["pr"] for f in group))
         ident = stack_issue(stack, deploys)
-        args = ("comment", ident) if ident else ("create", "--title", STACK_TITLE % stack, "--project", PROJECT)
-        jobs.append((group, args + ("--key", key), stack_body(stack, group), ident))
+        label_only = stack in done   # `holding` lets such a stack through only when no other one waits
+        title = (LABEL_TITLE if label_only else STACK_TITLE) % stack
+        args = ("comment", ident) if ident else ("create", "--title", title, "--project", PROJECT)
+        jobs.append((group, args + ("--key", key), stack_body(stack, group, label_only), ident))
     return jobs
 
 
