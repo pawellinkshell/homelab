@@ -571,6 +571,34 @@ class Reporting(unittest.TestCase):
         r.tick([(held, go(held), row_of(held, go(held)))], [1, 2])
         self.assertEqual(len([1 for m, p, b in self.run.calls if p.startswith("statuses/")]), 3)
 
+    def test_a1_an_uncertain_write_makes_the_next_pr_on_the_sha_write_again(self):
+        """HOM-881 A1: a failed or broken status write may have reached GitHub, so the state of the
+        commit is unknown: PR 2, unread in that tick and with an unchanged signature, writes its
+        own status again, also after a restart; then nothing more."""
+        ready = [result(CI), result(RC), result(CLAUDE)]
+        free = facts(intake(), *ready, pr=1)
+        held = facts(intake(), *ready, pr=2, shared_with=(1,))
+        items = {f.pr: [(f, go(f), row_of(f, go(f)))] for f in (free, held)}
+
+        def states(run):
+            return [b["state"] for m, p, b in run.calls if p.startswith("statuses/")]
+
+        def breaks(argv, **kw):  # not a WriteError: the process died or its answer is no JSON
+            raise RuntimeError("przerwany zapis")
+
+        for bad in (Recorder(fail={("POST", "statuses/"): (502, "Bad Gateway")}), breaks):
+            with self.subTest(bad=bad):
+                if os.path.exists(self.path):
+                    os.remove(self.path)
+                self.reporter(kind="status").tick(items[2], [1, 2])
+                self.reporter(run=bad, kind="status").tick(items[1], [1, 2])
+                run = Recorder()
+                r = self.reporter(run=run, kind="status")
+                self.assertFalse(r.success_written(1, HEAD))
+                for _ in range(3):
+                    r.tick(items[2], [1, 2])
+                self.assertEqual(states(run), ["pending"])
+
     def test_two_held_prs_on_one_sha_write_no_loop(self):
         """HOM-865: two PRs held on one SHA have different descriptions but the same state; ticks
         with both write each once, never again while nothing changes."""
