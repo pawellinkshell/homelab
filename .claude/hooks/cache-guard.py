@@ -7,6 +7,8 @@ timer: the laptop sleeps, and a read before expiry would refresh the cache): it 
 handoff prompt from the transcript (~0.01-0.02 USD, needs no cache), blocks that first prompt once
 and shows the cost and the summary path. Sending the prompt again goes through to the old session.
 If the summary fails (no `claude`, API error), the prompt goes through with the reason.
+A blocked prompt is erased and only a human sends it again (HOM-2319), so a background task
+notification and every prompt of a background session pass.
 Off: CACHE_GUARD=0.
 """
 import importlib.machinery
@@ -186,10 +188,15 @@ def summarize(transcript):
 
 
 def main():
-    if os.environ.get("CACHE_GUARD") == "0" or os.environ.get(CHILD_ENV):
+    # Claude Code sets CLAUDE_JOB_DIR only in background sessions (`claude --bg`, handoff).
+    if (os.environ.get("CACHE_GUARD") == "0" or os.environ.get(CHILD_ENV)
+            or os.environ.get("CLAUDE_JOB_DIR")):
         return 0
     try:
         data = json.load(sys.stdin)
+        # The hook input names no prompt source (Claude Code 2.1.358): the tag is the only sign.
+        if str(data.get("prompt") or "").startswith("<task-notification>"):
+            return 0
         ts, ctx, uuid, model = last_entry(data["transcript_path"])
     except (OSError, ValueError, KeyError):
         return 0  # never block on our own error

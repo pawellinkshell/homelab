@@ -69,7 +69,7 @@ class CacheGuardTest(unittest.TestCase):
             f.write(FAKE)
         os.chmod(fake, os.stat(fake).st_mode | stat.S_IEXEC)
         self.log = os.path.join(self.tmp, "calls.jsonl")
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith("CACHE_GUARD")}
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("CACHE_GUARD") and k != "CLAUDE_JOB_DIR"}
         self.env.update(HOME=self.tmp, PATH=bindir + os.pathsep + self.env.get("PATH", ""),
                         FAKE_LOG=self.log, FAKE_OUT=OK_OUT)
         self.state = os.path.join(self.tmp, ".cache", "claude-cache-guard")
@@ -186,6 +186,31 @@ class CacheGuardTest(unittest.TestCase):
         e["message"]["usage"]["iterations"] = []
         self.write(e)
         self.assertIn("300 tys.", self.run_hook()["reason"])
+
+    # HOM-2319: nobody resends a message that no human sent, so a block would lose it
+    def payload(self, prompt):
+        return {"transcript_path": self.transcript, "session_id": "s1", "prompt": prompt}
+
+    def test_task_notification_passes(self):  # A1
+        self.write(entry(133, 109_000))
+        note = ("<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n"
+                "</task-notification>")
+        self.assertIsNone(self.run_hook(self.payload(note)))
+        self.assertEqual(self.calls(), [])
+        # A3: the notification did not use up the one-time stop of the human's message
+        self.assertEqual(self.run_hook(self.payload("go on"))["decision"], "block")
+
+    def test_background_session_passes_any_prompt(self):  # A2
+        self.write(entry(133, 109_000))
+        env = dict(self.env, CLAUDE_JOB_DIR=os.path.join(self.tmp, "jobs", "1"))
+        self.assertIsNone(self.run_hook(self.payload("go on"), env=env))
+        self.assertEqual(self.calls(), [])
+
+    def test_human_prompt_is_stopped_once(self):  # A3, also when it only quotes a notification
+        self.write(entry(133, 109_000))
+        prompt = self.payload("what does <task-notification> mean?")
+        self.assertEqual(self.run_hook(prompt)["decision"], "block")
+        self.assertIsNone(self.run_hook(prompt))
 
     # A5: under the thresholds nothing happens and nothing is called
     def test_short_break_passes(self):
