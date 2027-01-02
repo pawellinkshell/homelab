@@ -996,6 +996,122 @@ class SameTick(K5Harness):
         self.assertEqual(self.done("AUTOMERGE")[-1]["outcome"], "merged")
 
 
+class BranchProtection(K5Harness):
+    """HOM-847: `main` requires the `merge-guard` status (its only rule)."""
+    # the stderr automerge printed for PR #1671 on 2026-12-29 (gh 2.x), word for word
+    REFUSED = (
+        "automerge: gh pr merge failed: X Pull request pawellinkshell/homelab#1671 is not mergeable: "
+        "the base branch policy prohibits the merge.\n"
+        "To have the pull request merged after all the requirements have been met, add the `--auto` flag.\n"
+        "To use administrator privileges to immediately merge the pull request, add the `--admin` flag.")
+    CONFLICT = (
+        "automerge: gh pr merge failed: X Pull request pawellinkshell/homelab#1787 is not mergeable: "
+        "the merge commit cannot be cleanly created.\n"
+        "To have the pull request merged after all the requirements have been met, add the `--auto` flag.")
+
+    def source(self, number):
+        self.reporter.clock = lambda: self.now
+        self.github.files[number] = [".ai/okf/a.md"]
+        return base.FakeSource([self.ready(number, "A")])
+
+    def test_hom847_a1_refusal_by_the_branch_policy_is_passing(self):
+        """GitHub does not see the written status yet: no `nieznane`, the next tick merges."""
+        self.calls.merge_rc = [(5, self.REFUSED), 0]
+        src = self.source(70)
+        self.tick(src)
+        self.assertEqual(self.executor.stored(70), ())
+        [first] = self.done("AUTOMERGE")
+        self.assertEqual(first["outcome"], "api_transient")
+        self.assertIn("merge-guard", first["reason"])  # not the tail of gh's hints
+        self.tick(src)
+        self.assertEqual(self.done("AUTOMERGE")[-1]["outcome"], "merged")
+
+    def test_hom847_a1_a_conflict_is_still_a_nieznane(self):
+        self.calls.merge_rc = [(5, self.CONFLICT)]
+        self.tick(self.source(71))
+        self.assertEqual([r.state for r in self.executor.stored(71)], [State.UNKNOWN])
+
+    def test_hom847_a1_no_automerge_until_the_status_is_written(self):
+        """The `success` write fails for longer than API_RETRY_WINDOW: automerge never runs, no
+        `nieznane`, no escalation; the merge comes once the write works."""
+        self.writer = FailingStatusWriter(fail=6)
+        self.restart()
+        src = self.source(72)
+        start = self.now
+        while self.writer.fail:
+            self.tick(src)
+            self.assertEqual(self.calls.merges, [])
+        self.assertGreater(self.now - start, ex.API_RETRY_WINDOW)
+        for _ in range(8):  # the longest backoff, then the merge
+            self.tick(src)
+        self.assertEqual(self.executor.stored(72), ())
+        self.assertEqual(len(self.calls.merges), 1)
+        self.assertEqual(self.done("AUTOMERGE")[-1]["outcome"], "merged")
+
+    def test_hom847_a1_the_retry_waits_for_the_status_too(self):
+        """#1473, #1633: a `hold` made the status `pending`; the RETRY of the merge ran before the
+        reporter wrote `success` again and was refused."""
+        self.calls.merge_rc = [4, 0]
+        src = self.source(73)
+        self.tick(src)
+        self.assertEqual(len(self.executor.stored(73)), 1)
+        self.reporter.state["by_sha"][HEAD] = "pending"
+        self.assertEqual(self.tick(src)[73]["action"], "RETRY")
+        self.assertEqual(len(self.calls.merges), 1)
+        self.assertEqual(self.reporter.state["by_sha"][HEAD], "success")
+        self.tick(src)
+        self.assertEqual(len(self.calls.merges), 2)
+        self.assertEqual(self.done("AUTOMERGE")[-1]["outcome"], "merged")
+
+
+class NoteBackoff(K5Harness):
+    """HOM-847 A2: the checklist note after the merge is retried like the reporter's writes."""
+
+    def setUp(self):
+        super().setUp()
+        self.tries, self.broken = [], True
+        real = self.reporter.note
+
+        def note(pr, comment_id, body):
+            self.tries.append(self.now)
+            if self.broken:
+                raise gr.WriteError("gh api issues/comments/1: HTTP 502", 502)
+            return real(pr, comment_id, body)
+        self.reporter.note = note
+        self.entry = wdrozenie.new_entry(80, "A", HEAD, MERGE_SHA, self.now, [], 1)
+        self.executor.state["wdrozenia"]["80"] = self.entry
+
+    def follow(self, seconds):
+        for _ in range(seconds // 60):
+            self.now += 60
+            self.executor.follow(self.now)
+
+    def test_hom847_a2_note_is_retried_with_a_gap_and_never_given_up(self):
+        self.follow(3 * 3600)
+        gaps = [b - a for a, b in zip(self.tries, self.tries[1:])]
+        self.assertEqual(gaps[:5], [60, 60, 600, 1200, 1800])
+        self.assertEqual(set(gaps[5:]), {gr.BACKOFF_MAX})
+        self.broken = False
+        self.follow(gr.BACKOFF_MAX)
+        self.assertIn("scalony przez merge-guard", self.notes(80)[-1])
+        n = len(self.tries)
+        self.follow(3600)
+        self.assertEqual(len(self.tries), n)  # written once
+
+    def test_hom847_a2_an_entry_latched_by_the_old_code_is_written(self):
+        self.entry["note_fails"] = 3
+        self.broken = False
+        self.follow(60)
+        self.assertEqual(len(self.notes(80)), 1)
+
+    def test_hom847_a2_a_new_text_does_not_wait_for_the_old_gap(self):
+        self.follow(180)
+        self.entry["results"] = {"homepage": None}
+        with mock.patch.object(wdrozenie, "note_body", return_value="inny tekst"):
+            self.follow(60)
+        self.assertEqual(len(self.tries), 4)
+
+
 class FakeGit:
     """HOM-861 A3: the git calls of advance_checkout; `ancestor` answers merge-base."""
 
