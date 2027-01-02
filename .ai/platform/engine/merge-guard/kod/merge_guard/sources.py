@@ -72,6 +72,7 @@ UNFINISHED = "cancelled"  # a step stopped before its end: not red, but it must 
 # The checkout step of pr-checks.yml: skipped only on `edited` (`github.event.action != 'edited'`),
 # so a run that ran it with `success` is a full run (HOM-829; a test checks the workflow file).
 CHECKOUT_STEP = "Pobierz repozytorium"
+FORM_STEP = "Forma PR i commitów"  # reads the PR body, so an edit can turn it green (HOM-830)
 
 
 DEPENDS_LINE = re.compile(r"^[ \t>*-]*depends[ -]on[ \t]*:(.*)$", re.IGNORECASE | re.MULTILINE)
@@ -210,7 +211,8 @@ def epoch(iso):
 
 # ---------- pure mappings (tested) ----------
 
-def ci_facts(sha, workflow_runs, steps=None, pr=None, branch=None, judge=None):
+def ci_facts(sha, workflow_runs, steps=None, pr=None, branch=None, judge=None,
+             rejudge=None):
     """(results, running) of the CI stage from the workflow runs of a head. Fails closed: a failed
     CI run of the SHA is a FAIL, unless (HOM-829) every run finished and the newest one (by run id)
     is green and ran again, with `success`, every step that ran in an older run (`superseded`).
@@ -218,7 +220,9 @@ def ci_facts(sha, workflow_runs, steps=None, pr=None, branch=None, judge=None):
     the PR whose facts these are and its head branch; `judge` is automerge.ci_reasons, which must
     agree with every PASS, so merge-guard is never looser than automerge. Without them, without
     run ids, or when a read fails or its data is incomplete, the FAIL stands. A newer run that skipped a step an older run
-    ran (the `edited` run of pr-checks.yml checks only the PR description) never clears anything."""
+    ran (the `edited` run of pr-checks.yml checks only the PR description) clears only a red form
+    step, and only when `rejudge(step)` (automerge.forma_now, HOM-830) passes it on the PR as it
+    is now."""
     runs = [r for r in workflow_runs if str(r.get("path")).startswith(CI_WORKFLOW)]
     if not runs:
         return [], False
@@ -228,7 +232,7 @@ def ci_facts(sha, workflow_runs, steps=None, pr=None, branch=None, judge=None):
     if "failure" in conclusions:
         judged = None
         if steps is not None and len(done) == len(runs) > 1:
-            judged = superseded(done, steps, pr, branch, judge, sha)
+            judged = superseded(done, steps, pr, branch, judge, sha, rejudge)
         if judged is not None:
             return [Result(sha, Stage.CI, judged[0], at, detail=judged[1])], False
         state = State.FAIL
@@ -278,7 +282,24 @@ def _attempt(r):
     return a if isinstance(a, int) and not isinstance(a, bool) and a >= 1 else None
 
 
-def superseded(done, steps, pr, branch=None, judge=None, sha=None):
+def last_full(older):
+    """HOM-830: the steps of the last full run among `older` [(conclusion, steps)], oldest first,
+    when its form step is its only step that is not green and every run after it is a green `edited`
+    one; else None. A run stopped after the full one could be a full run cut short: None.
+    shortcut: two edits, the first one red or cancelled, keep the FAIL until a full run; upgrade
+    when that is seen on a real PR."""
+    for conclusion, rows in reversed(older):
+        checkout = [c for (_, step), c in rows.items() if step == CHECKOUT_STEP]
+        if checkout == ["success"]:
+            bad = {k: c for k, c in rows.items() if c not in CI_GREEN}
+            form_only = bad and all(k[1].startswith(FORM_STEP) and c == "failure" for k, c in bad.items())
+            return rows if conclusion == "failure" and form_only else None
+        if conclusion != "success" or checkout != ["skipped"]:
+            return None
+    return None
+
+
+def superseded(done, steps, pr, branch=None, judge=None, sha=None, rejudge=None):
     """(State, detail) when the newest finished run repeated everything the older runs of the head
     ran, else None (the FAIL stands). HOM-829, after the second review of #838 and #839:
     - every run belongs to this PR alone: `pull_requests` is exactly [`pr`] and `head_branch` is
@@ -292,14 +313,16 @@ def superseded(done, steps, pr, branch=None, judge=None, sha=None):
       attempt); each of its attempts is read on its own (`attempts/<n>/jobs`, #839 round 2 B5);
     - the newest run ended `success`, its steps are all known and it is a full run: its checkout
       step (CHECKOUT_STEP, which pr-checks.yml skips only on `edited`) ran with `success`, else
-      FAIL. An `edited` run never supersedes anything (#838 round 5);
+      FAIL. An `edited` run (checkout skipped) supersedes only the red form step of `last_full`,
+      when every other step that ran is green there or in the newest run, and `rejudge` says True
+      on the PR as it is now (HOM-830; each call starts check_forma anew, so with the rules on
+      disk);
     - every older failed run shows at least one red step in its latest attempt;
     - a step `skipped`, or `cancelled` before it started, did not run; every other step of every
       attempt of an older run ran, also one cancelled after it started (#839 round 1 B3);
     - every step that ran in an older run, green or red, ran again in the newest run with
       `success`, else FAIL; two jobs or steps of one name keep the FAIL. So only a full rerun
-      clears a red step, never an `edited` run, also no description-reading step that turned
-      stale when the PR body changed (that case: HOM-830);
+      clears a red code step, never an `edited` run;
     - a PASS stands only when `judge` (automerge.ci_reasons, loaded from the checkout, on the jobs
       of each run's latest attempt) finds nothing either: merge-guard is never looser than the
       merge gate. A gap both share is out of scope here (no change to automerge)."""
@@ -321,10 +344,11 @@ def superseded(done, steps, pr, branch=None, judge=None, sha=None):
         if not latest:
             return None
         checkout = [c for (_, step), c in latest.items() if step == CHECKOUT_STEP]
-        if not checkout or any(c != "success" for c in checkout):
+        edited = rejudge is not None and checkout == ["skipped"]
+        if not edited and (not checkout or any(c != "success" for c in checkout)):
             return State.FAIL, ("najnowszy przebieg nie jest pełny: krok „%s” się nie wykonał "
                                 "(przebieg `edited` albo przerwany)" % CHECKOUT_STEP)
-        ran, red, gate = set(), set(), []
+        ran, red, gate, older = set(), set(), [], []
         for r in ordered[:-1]:
             for n in range(1, _attempt(r) + 1):
                 jobs = steps(int(r["id"]), n)
@@ -333,6 +357,7 @@ def superseded(done, steps, pr, branch=None, judge=None, sha=None):
                     return None
                 if n == _attempt(r):
                     gate.append(_gate_run(sha, r, jobs))
+                    older.append((r.get("conclusion"), rows))
                 bad = {k for k, c in rows.items() if c not in CI_GREEN + (UNFINISHED,)}
                 if n == _attempt(r) and r.get("conclusion") == "failure" and not bad:
                     return None
@@ -343,10 +368,21 @@ def superseded(done, steps, pr, branch=None, judge=None, sha=None):
         return None
     if not red:
         return None
-    missing = sorted(k for k in ran if latest.get(k) != "success")
+    full, form = {}, set()
+    if edited:
+        full = last_full(older)
+        if full is None:
+            return State.FAIL, ("przebieg `edited` zdejmuje tylko czerwony krok „%s” ostatniego "
+                                "pełnego przebiegu" % FORM_STEP)
+        form = {k for k, c in full.items() if c == "failure"}
+    missing = sorted(k for k in ran - form if "success" not in (latest.get(k), full.get(k)))
     if not missing:
         try:
-            reasons = judge(gate + [_gate_run(sha, newest, newest_jobs)], sha)
+            if any(rejudge(step) is not True for _, step in sorted(form)):
+                return State.FAIL, ("krok „%s” na obecnym PR-ze ma znaleziska albo nie dał się "
+                                    "ocenić" % FORM_STEP)
+            again = {"rejudge": rejudge} if edited else {}
+            reasons = judge(gate + [_gate_run(sha, newest, newest_jobs)], sha, **again)
         except Exception:  # noqa: BLE001 - the merge gate cannot say: FAIL
             reasons = ["automerge.ci_reasons nie odpowiedział"]
         if reasons:
@@ -354,6 +390,8 @@ def superseded(done, steps, pr, branch=None, judge=None, sha=None):
     if missing:
         return State.FAIL, ("nowszy przebieg nie powtórzył na zielono: "
                             + ", ".join(step for _, step in missing))[:200]
+    if edited:
+        return State.PASS, "krok „%s” oceniony ponownie na obecnym PR-ze: bez znalezisk" % FORM_STEP
     return State.PASS, "nowszy przebieg powtórzył wszystko, także czerwone kroki: " + ", ".join(
         sorted(step for _, step in red))[:150]
 
@@ -597,6 +635,14 @@ class Rules:
         except Exception:  # noqa: BLE001 - no gate: FAIL stands
             return None
 
+    def form_judge(self, number):
+        """automerge.forma_now of this checkout (HOM-830): check_forma on the PR as it is now, a new
+        process per judge, so the rules on disk count without a restart. None: not loaded."""
+        try:
+            return self.module().am.forma_now(number)
+        except Exception:  # noqa: BLE001 - no judge: FAIL stands
+            return None
+
     def docs_only(self, files):
         """automerge.docs_only of this checkout (HOM-882, owner D5); False when it is missing or
         fails, so the head is reviewed (fail closed)."""
@@ -663,7 +709,8 @@ class Source:
             "actions/runs?head_sha=%s&per_page=100" % sha,
             ".workflow_runs[] | {id, run_attempt, run_started_at, head_branch, status, conclusion, "
             "path, updated_at, pull_requests: [.pull_requests[]?.number]} | tojson"),
-            steps=self.run_steps, pr=number, branch=pr.get("branch"), judge=self.rules.ci_judge())
+            steps=self.run_steps, pr=number, branch=pr.get("branch"), judge=self.rules.ci_judge(),
+            rejudge=self.rules.form_judge(number))
         reviews, reviewing = review_facts(sha, self.github.get(
             "commits/%s/statuses?per_page=100" % sha,
             ".[] | {context, state, description, created_at} | tojson"))
