@@ -1643,12 +1643,18 @@ class StopGroupTest(unittest.TestCase):
             time.sleep(0.05)
         return False
 
+    def assert_killed(self, pid, pidfile, msg):
+        """A child nobody killed is gone too, once its sleep ends; then it leaves `.survived`."""
+        self.assertTrue(self.gone(pid), msg)
+        self.assertFalse(os.path.exists(pidfile + ".survived"), msg)
+
     def sleeper(self, name="sleepy.py", ignore_term=False):
         pidfile = os.path.join(self.d, name + ".pid")
         lines = ["import os, signal, time"]
         if ignore_term:
             lines.append("signal.signal(signal.SIGTERM, signal.SIG_IGN)")
-        lines += ["open(%r, 'w').write(str(os.getpid()))" % pidfile, "time.sleep(60)", ""]
+        lines += ["open(%r, 'w').write(str(os.getpid()))" % pidfile, "time.sleep(60)",
+                  "open(%r, 'w').close()" % (pidfile + ".survived"), ""]
         return self.write(name, "\n".join(lines)), pidfile
 
     def run_group(self, argv, pidfile, timeout, grace):
@@ -1677,7 +1683,7 @@ class StopGroupTest(unittest.TestCase):
         child, out, rc = self.run_group([sys.executable, "-u", harness], pidfile, 1.5, LONG)
         self.assertEqual(rc, "timeout")
         self.assertIn("still running: sleepy.py", out)
-        self.assertTrue(self.gone(child), "an oracle script outlived the timeout")
+        self.assert_killed(child, pidfile, "an oracle script outlived the timeout")
 
     def test_a_check_that_ignores_sigterm_gets_sigkill(self):
         path, pidfile = self.sleeper("stubborn.py", ignore_term=True)
@@ -1688,7 +1694,7 @@ class StopGroupTest(unittest.TestCase):
         child, out, rc = self.run_group([sys.executable, "-u", parent], pidfile, 1.5, 0.5)
         self.assertEqual(rc, "timeout")
         self.assertIn("started", out)
-        self.assertTrue(self.gone(child), "a check ignoring SIGTERM outlived the timeout")
+        self.assert_killed(child, pidfile, "a check ignoring SIGTERM outlived the timeout")
 
     def test_a_normal_end_is_unchanged(self):
         ok = self.write("ok.py", "print('fine')\n")
