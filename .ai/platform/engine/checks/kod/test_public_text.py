@@ -83,10 +83,10 @@ class Filter(unittest.TestCase):
 
     def test_long_text_is_read_in_linear_time(self):
         """An open repeat took minutes on 65 000 characters, the size limit of a PR text."""
-        start = time.monotonic()
+        start = time.process_time()  # CPU time: a busy host must not fail it (HOM-2275)
         for unit in ("1.", "1,", " 123", "1" + " " * 99, "umowa ", "kredyt/", "PL12 ABCD ", "a-"):
             pt.findings((unit * 65000)[:65000])
-        self.assertLess(time.monotonic() - start, 20)
+        self.assertLess(time.process_time() - start, 20)
 
 
 if __name__ == "__main__":
