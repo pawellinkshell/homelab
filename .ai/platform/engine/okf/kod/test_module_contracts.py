@@ -153,6 +153,9 @@ class Validate(unittest.TestCase):
         text = GOOD.replace(self.CHECK, f"    - {{name: a, {check}}}\n").replace(self.PAGE, self.PAGE + more)
         return text.replace("deploy: {mode: auto}\n", self.PROBE) if probe else text
 
+    def test_smoke_kind_custom_is_rejected(self):   # HOM-2204 A1
+        self.assertIn("unknown kind 'custom'", "\n".join(errors(self.smoke("kind: custom, fn: good_fn"))))
+
     def test_smoke_data_kinds_accepted(self):   # HOM-2144: checks are data, no function names
         gate = """  gate:
     read: '/api/x?size=1'
