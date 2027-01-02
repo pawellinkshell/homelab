@@ -331,6 +331,23 @@ class RepoSync(unittest.TestCase):
                 self.assertEqual(bad.returncode == 0, bad_passes, bad.stderr)
                 good = commit("feat: hook on (HOM-790)")
                 self.assertEqual(good.returncode, 0, good.stderr)
+        # an old branch has no hook folder and no checker: the hook still runs and refuses, never skipped
+        old = os.path.join(self.root, "repo-old")
+        self.git(self.root, "init", "-q", old)
+        self.git(old, "remote", "add", "origin", url + ".git")
+        r = subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "feat: old branch (HOM-790)"], cwd=old,
+                           capture_output=True, text=True, env=env, timeout=60)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("check_forma.py", r.stderr)
+
+    def test_revert_removes_gitconfig_left_by_an_earlier_sync(self):
+        """HOM-790: origin/main of this clone has no gitconfig, like main after a revert."""
+        os.makedirs(self.etc)
+        with open(os.path.join(self.etc, "gitconfig"), "w") as f:
+            f.write("[core]\n")
+        r = self.run_sync()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.etc, "gitconfig")), r.stdout)
 
 
 if __name__ == "__main__":

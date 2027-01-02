@@ -65,6 +65,10 @@ install_from_main $OR/codex-managed-config.toml $ETC/codex/managed_config.toml 6
 install_from_main .ai/platform/engine/checks/kod/hooks/commit-msg $ETC/homelab-git/hooks/commit-msg 755
 install_from_main $OR/gitconfig-homelab $ETC/homelab-git/config 644
 install_from_main $OR/gitconfig $ETC/gitconfig 644
+# A revert turns the hook off again: without this the installed copy would stay for good.
+if ! as_dev "git cat-file -e origin/main:$OR/gitconfig" 2>/dev/null && [ -e "$ETC/gitconfig" ]; then
+    rm -f "$ETC/gitconfig"; echo "Removed $ETC/gitconfig, not in origin/main."
+fi
 # HOM-82: plan check and executor of the host-op workflow, root-owned like the gate.
 HOSTOP=${HOMELAB_REPO_SYNC_HOSTOP:-/usr/local/lib/host-op/hostop.py}
 # HOM-2138: the shared verdict hostop.review_ok loads from its own directory, installed first.
