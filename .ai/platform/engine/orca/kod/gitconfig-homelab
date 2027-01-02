@@ -1,0 +1,4 @@
+# /etc/homelab-git/config of CT 104 (HOM-790). Keep the path root-owned, never a worktree: it also
+# applies to the clean git dir next to the token in homelab-pr (HOM-1205), where a branch must not add hooks.
+[core]
+	hooksPath = /etc/homelab-git/hooks
