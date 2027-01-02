@@ -197,14 +197,33 @@ def plan_text(body):
     return "\n".join(out)
 
 
+def label_marks(text):
+    """The LABEL matches that are labels. A lower-case word inside a sentence („to najnowsze wdrożenie: …”) is plain
+    text when the plan has that label elsewhere (HOM-2335); at the start of a line, after `;` or right after another
+    label it stays a label. `Przed wdrożeniem:` always is one: its text is not read."""
+    marks, named, end = [], set(), 0
+    for m in LABEL.finditer(text):
+        start = max(end, text.rfind("\n", 0, m.start()) + 1, text.rfind(";", 0, m.start()) + 1)
+        label = m[1].capitalize()
+        sure = m[1][0].isupper() or label == "Przed wdrożeniem" or not re.search(r"[^\W\d_]", text[start:m.start()])
+        if sure:
+            named.add(label)
+        marks.append((m, label, sure))
+        end = m.end()
+    if marks and re.search(r"\w", text[:marks[0][0].start()]):
+        named.add("Wdrożenie")  # the text before the first label is that part, see plan_parts()
+    return [m for m, label, sure in marks if sure or label not in named]
+
+
 def plan_parts(text):
     """{canonical label: text} and the labels of the plan written more than once. Text before the first label
     is the Wdrożenie part (the `## Wdrożenie` section may start with the command). That part may run
     over lines; so may the others, whose pve-op mentions are all checked, but only the label's own line is their
     content (plan() judges emptiness on it), so no later line fills an empty one (HOM-1143 B3, B5)."""
-    pieces = LABEL.split(text)
-    items = [("Wdrożenie", pieces[0])] if re.search(r"\w", pieces[0]) else []
-    items += [(l.capitalize(), x) for l, x in zip(pieces[1::2], pieces[2::2])]
+    marks = label_marks(text)
+    ends = [m.start() for m in marks] + [len(text)]
+    items = [("Wdrożenie", text[:ends[0]])] if re.search(r"\w", text[:ends[0]]) else []
+    items += [(m[1].capitalize(), text[m.end():end]) for m, end in zip(marks, ends[1:])]
     parts, dup = {}, []
     for label, x in items:
         if label in parts and label not in dup and label != "Przed wdrożeniem":
