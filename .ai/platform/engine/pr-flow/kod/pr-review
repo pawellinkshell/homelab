@@ -109,9 +109,16 @@ itself (CT 103, no fuse SHADOW_MODE=all), a hand-run --drugi gets exit 6 too: me
 automerge never count it (HOM-1257, HOM-1277), so it only paid for the same head twice;
 --owner-approved still starts it.
 
+HOM-2278 (one stage 2 per SHA): while merge-guard works on this head (a fresh commit status
+`merge-guard` „W toku: …” plus its LIVE checklist of this SHA), a hand-run start, --drugi too, gets
+exit 6 before stage 2: merge-guard computes it and starts the reviews. A head without that report
+yet is waited for, at most 4 min. merge-guard down, under its fuse, paused (`hold`), finished or
+unreadable: stage 2 runs here as before. --owner-approved and merge-guard's own start skip the check.
+
 Exit codes: 0 verdict pass, 1 verdict fail, 2 bad usage or PR state,
 3 run registry error, 4 timeout, 5 run limit reached (ask the owner),
 6 head SHA already reviewed (push a fix first), or a hand-run --drugi that merge-guard starts itself,
+  or merge-guard works on this head now (HOM-2278: wait for its status `merge-guard`),
 7 run interrupted by the usage limit (not counted; rerun the review of the same head after the reset),
 13 the model step gave no answer and no tokens (HOM-1268 `claude` not on PATH; HOM-1332 Codex
   usage limit): no comment, no verdict,
@@ -121,6 +128,7 @@ Exit codes: 0 verdict pass, 1 verdict fail, 2 bad usage or PR state,
 11 the pre-merge eval of the head was started or still runs (HOM-788): no review run yet.
 """
 import argparse
+import calendar
 import fcntl
 import json
 import os
@@ -846,6 +854,55 @@ def stage2(number, pr):
     return mod.naglowek(res)
 
 
+MG_CHECKLIST = "<!-- merge-guard:checklist -->"  # merge_guard/sources.py CHECKLIST_MARKER
+MG_HEADER = re.compile(r"`([0-9a-f]{7})` .*tryb \*\*(LIVE|SHADOW)\*\*")
+MG_FRESH = 20 * 60  # s; stage 2 to the review start took at most 16.7 min (26.12-02.01)
+MG_WAIT = 4 * 60  # s; the first status of a head came at most 3 min after a hand-run start
+
+
+def merge_guard_status(number, head):
+    """HOM-2278: (answer, text of the status) for the `merge-guard` commit status of this head:
+    "yes" = merge-guard works on it now, "wait" = its first report is not there yet, "no" = anything
+    else. merge-guard writes the status also under its fuse, so the checklist must say LIVE."""
+    def rows(path, fields):
+        r = subprocess.run([GH, "api", "repos/{owner}/{repo}/%s?per_page=100" % path,
+                            "--jq", ".[] | {%s} | tojson" % fields],
+                           capture_output=True, text=True, timeout=60)
+        if r.returncode:
+            raise ValueError(r.stderr.strip()[:120])
+        return [json.loads(x) for x in r.stdout.splitlines() if x.strip()]
+    try:
+        status = next((s for s in rows("commits/%s/statuses" % head, "context, state, description, created_at")
+                       if s["context"] == "merge-guard"), None)  # newest first
+        if status is None:
+            return "wait", ""
+        text = status["description"] or ""
+        age = time.time() - calendar.timegm(time.strptime(status["created_at"], "%Y-%m-%dT%H:%M:%SZ"))
+        if status["state"] != "pending" or not text.startswith("W toku: ") or age > MG_FRESH:
+            return "no", text
+        body = next((c["body"] for c in rows("issues/%d/comments" % number, "body, author_association")
+                     if c["author_association"] == "OWNER" and MG_CHECKLIST in (c["body"] or "")), "")
+        m = MG_HEADER.search(body)
+        if not m or m[1] != head[:7]:
+            return "wait", text  # the checklist is written just after the status
+        return ("yes" if m[2] == "LIVE" else "no"), text
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as e:
+        print("pr-review: merge-guard's state is unknown (%s); stage 2 runs here" % e, file=sys.stderr)
+        return "no", ""
+
+
+def merge_guard_works_on(number, pr):
+    """The text of merge-guard's status while it works on this head, else "" (stage 2 runs here)."""
+    if pr.get("isDraft") or pr["headRefName"].startswith("renovate/"):
+        return ""  # merge-guard gives these no checklist
+    deadline = time.time() + MG_WAIT
+    while True:
+        answer, text = merge_guard_status(number, pr["headRefOid"])
+        if answer != "wait" or time.time() >= deadline:
+            return text if answer == "yes" else ""
+        time.sleep(POLL)
+
+
 # automerge's OVERRIDE_FILE (root-owned, CT 103 only) and the M9 line of an overridden head, in the
 # form review B's B5 rule takes as evidence (`M9: pass for head <Head> ...`)
 OVERRIDE_FILE = os.environ.get("AUTOMERGE_EVAL_OVERRIDE", "/etc/homelab/eval-override")
@@ -925,6 +982,15 @@ def start(number, issue_file, owner_approved=False):
         die(8, "PR #%d breaks form rules (kryteria-dowody); no review run. Fix with "
                ".ai/platform/engine/pr-flow/kod/pr-utworz --edytuj %d, then review again." % (number, number))
     runs, nr, uncounted = check_limits(number, pr["headRefOid"], owner_approved)
+    if (not owner_approved and os.environ.get("MERGE_GUARD_EXECUTOR") != "1"
+            and os.environ.get("PR_REVIEW_ETAP2") != "none"):
+        busy = merge_guard_works_on(number, pr)  # HOM-2278: one stage 2 per SHA, not one per host
+        if busy:
+            die(6, "PR #%d head %s: nothing was started. merge-guard works on this head (%s) and runs "
+                   "stage 2 and the reviews itself. Wait for its commit status `merge-guard` and the "
+                   "checklist comment in the PR. When that status is older than %d min and still says "
+                   "„W toku”, merge-guard is down: run this command again and it does the work here."
+                % (number, pr["headRefOid"][:7], busy, MG_FRESH // 60))
     s2 = stage2(number, pr)  # HOM-800: after exit 5/6, before any run
     m9row = "" if second else eval_row(number, pr["headRefOid"])
     prev = last_full(runs)  # HOM-731: never a run stopped on S2
