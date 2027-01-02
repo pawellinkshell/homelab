@@ -300,7 +300,7 @@ class RepoSync(unittest.TestCase):
         r = self.run_sync()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("10-wspolne.json missing", r.stdout)
-        for _, inst in self.MANAGED:
+        for _, inst in self.MANAGED[:-1]:  # gitconfig, the last one, is removed (HOM-790)
             self.assertEqual(self.installed(inst), "kept\n")
 
     def test_system_gitconfig_turns_the_commit_hook_on_for_homelab_only(self):
