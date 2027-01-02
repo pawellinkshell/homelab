@@ -257,24 +257,13 @@ pct exec 103 -- su - claude -c 'git -C /home/claude/homelab/.claude/worktrees/ma
 pct exec 103 -- journalctl -u merge-guard.service -n 5 --no-pager
 ```
 
-Zmiana pliku jednostki wymaga instalacji jako root (najpierw **przeczytaj** plik, leży w katalogu
-zapisywalnym dla agenta):
+Plik jednostki (`merge-guard.service`, `merge-guard-ui.service`) instaluje `pve-op` ([HOM-2248](https://linear.app/pawel-linkshell-homelab/issue/HOM-2248)). Obie jednostki
+i `manifest.json` scala tylko właściciel (klasa C) i to jest zgoda na instalację. Potem robi to sama
+`renowacja` albo agent (poza oknem kopii 01:55–04:47); zmieniona usługa startuje od nowa:
 
 ```bash
-pct exec 103 -- cat /home/claude/homelab/.claude/worktrees/main-ro/.ai/platform/engine/merge-guard/kod/merge-guard.service
-pct exec 103 -- install -m 0644 -o root -g root /home/claude/homelab/.claude/worktrees/main-ro/.ai/platform/engine/merge-guard/kod/merge-guard.service /etc/systemd/system/merge-guard.service
-pct exec 103 -- systemctl daemon-reload
-pct exec 103 -- systemctl enable --now merge-guard.service
-pct exec 103 -- systemctl restart merge-guard.service
-```
-
-Panel (osobna jednostka `merge-guard-ui.service`):
-
-```bash
-pct exec 103 -- cat /home/claude/homelab/.claude/worktrees/main-ro/.ai/platform/engine/merge-guard/kod/merge-guard-ui.service
-pct exec 103 -- install -m 0644 -o root -g root /home/claude/homelab/.claude/worktrees/main-ro/.ai/platform/engine/merge-guard/kod/merge-guard-ui.service /etc/systemd/system/merge-guard-ui.service
-pct exec 103 -- systemctl daemon-reload
-pct exec 103 -- systemctl restart merge-guard-ui.service
+ssh pve-op deploy-diff merge-guard
+ssh pve-op deploy merge-guard
 ```
 
 `PYTHONPATH` w obu jednostkach wskazuje folder pakietu `merge_guard`:
@@ -285,9 +274,7 @@ pct exec 103 -- systemctl show -p Environment merge-guard.service merge-guard-ui
 pct exec 103 -- systemctl is-active merge-guard.service merge-guard-ui.service
 ```
 
-Wycofanie: przed instalacją zapisz kopie (`cp -p /etc/systemd/system/merge-guard.service
-/root/merge-guard.service.bak`, tak samo `-ui`), potem przywróć je tym samym `install`,
-`daemon-reload` i `restart`. Jednostki sprzed HOM-1821 też działają: wymieniają
+Wycofanie do 24 h: `ssh pve-op deploy-rollback merge-guard`; później revert na `main` i `deploy`. Jednostki sprzed HOM-1821 też działają: wymieniają
 ten sam folder jako pierwszy, a dopisany po nim stary Python pomija.
 
 ## Diagnostyka
@@ -379,8 +366,8 @@ Kroki wycofania złej zmiany ([HOM-2018](https://linear.app/pawel-linkshell-home
    https://github.com/pawellinkshell/homelab/settings/branches, scala revert i przywraca regułę.
 3. Timer `ct103-zadanie` przestawia `main-ro` (do 5 min), a usługi same startują z cofniętym kodem.
    Usługa zatrzymana (kod wyjścia 2) nie wstanie sama: `pct exec 103 -- systemctl restart merge-guard.service`.
-4. Jeśli zmiana dotyczyła pliku jednostki, właściciel instaluje poprzednią wersję
-   ([wyżej](#wdrożenie-kodu-w-ct-103)): revert na `main` nie zmienia kopii w `/etc/systemd/system`.
+4. Jeśli zmiana dotyczyła pliku jednostki, wdróż ją jeszcze raz: `ssh pve-op deploy merge-guard`
+   ([wyżej](#wdrożenie-kodu-w-ct-103)); sam revert na `main` nie zmienia kopii w `/etc/systemd/system`.
 5. Sprawdź „Test działania” i `/api/status`, potem wyłącz bezpiecznik.
 
 ## Sprzątanie etykiet obszar (raz, właściciel)

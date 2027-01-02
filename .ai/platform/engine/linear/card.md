@@ -4,7 +4,7 @@ description: Engine part linear - everything about our work tracker Linear (team
 domain: agent-factory
 code_refs: [.ai/platform/engine/linear/kod/**, .ai/platform/engine/linear/skills/**]
 docs: [.ai/platform/engine/linear/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-31T11:55:56Z}
+generated: {by: claude-code/homelab, at: 2027-01-01T01:28:51Z}
 stale_after: "2027-03-31"
 ---
 # Engine part: linear (the work tracker)
@@ -12,6 +12,7 @@ stale_after: "2027-03-31"
 Part of [engine](../card.md). The one place for Linear knowledge (HOM-2192); other cards point here. The rule that work is tracked: policy [linear-tracking](../../policies/linear-tracking.md). Sources in brackets.
 
 ## Facts
+- The agent also has write scope for the `kod/` of the `triage`, `triaz`, `raport`, `okf` engine parts, which have no agent of their own (owner consent 2027-01-01, HOM-2202). [HOM-2235]
 - Parts: archive rules and the tidy-up job in `kod/`; the client `.ai/platform/engine/pr-flow/kod/linear` (its gate rules name that path); triage code in [triaz](../triaz/card.md); skills `linear-archiwizacja` and `linear-triaz` in `skills/`, found through the stubs in `.claude/skills/` and in the bot folder `.ai/orca/boty/homelab/skills/`.
 - Client: `get`, `list`, `comments`, `comment -f [--key K] [--raport]`, `create [--key K]`, `update`, `label-create`, `gql`, `przywroc`, `archiwizuj-zakonczone`; `--help` has the options. One comment or issue per key (marker `agent-key: K`): after a timeout run it again with the same key. [pr-flow/kod/linear]
 - Exit codes: 2 usage or unknown name, 3 API, 4 no key on this host, 5 could not read what exists and wrote nothing, 6 the report check failed, 7 refused for the plan limit and the content is kept.

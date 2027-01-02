@@ -1,0 +1,7 @@
+{
+  "description": "Firewall rules of CT 103 (HOM-2248); pve-firewall reads the file by itself in about 10 s. 104.fw, cluster.fw and host.fw stay with the owner. 0640 is the only mode /etc/pve accepts. Class C: the owner's merge is the approval.",
+  "targets": ["pve"],
+  "files": [
+    {"src": "103.fw", "dest": "/etc/pve/firewall/103.fw", "mode": "0640"}
+  ]
+}

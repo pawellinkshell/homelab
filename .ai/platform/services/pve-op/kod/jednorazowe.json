@@ -1,0 +1,10 @@
+{
+  "hom-2209-power-tools": {
+    "ct": "101",
+    "action": "remove",
+    "src": "/opt/immich-power-tools",
+    "same_as": {
+      "power-tools.env": "/opt/immich/power-tools.env"
+    }
+  }
+}

@@ -105,6 +105,10 @@ REVIEW_PASS = re.compile(r"recenzj\w*[^\n]{0,60}\bPASS\b|VERDICT:\s*pass|recenzj
 CI_GREEN = re.compile(r"\bCI\b[^\n]{0,40}zielon|zielon\w*[^\n]{0,20}\bCI\b", re.I)
 # HOM-1694: the owner creates the PR, so there is no review or CI yet: the merge step waits for merge-guard.
 PR_CREATE = re.compile(r"\bgh pr create\b")
+# Commands an agent runs itself (HOM-2247): pve-op, and the agent accounts of CT 103 and CT 104.
+AGENT_PVE_OP = re.compile(r"\bssh\b[^\n;|&]*\bpve-op\b")
+AGENT_ACCOUNT = re.compile(r"\bssh\b[^\n;|&]*\bct10[34]-orca\b|\bpct (?:enter|exec) 10[34]\b.*\bsu (?:-|-l|--login) (?:claude|dev)\b", re.S)
+OWNER_INPUT = re.compile(r"\bread -rs\b|\blogin\b(?! (?:claude|dev)\b)|\bsetup-token\b|\bgh pr create\b")
 GUARD_GREEN = re.compile(r"\bzielon\w*[^\n]{0,20}\bmerge-guard\b", re.I)
 
 
@@ -566,9 +570,27 @@ def merge_ask_problems(body):
     return [p for p in map(eval_problem, numbers) if p]
 
 
+def agent_commands(body):
+    """Commands in Kroki that an agent can run itself (only in `check`: asks already posted stay valid)."""
+    kroki = sections(body).get("Kroki", "")
+    fence = re.compile(r"^[ \t]*```[^\n]*\n(.*?)^[ \t]*```", re.S | re.M)
+    cmds = fence.findall(kroki)
+    for line in fence.sub("", kroki).splitlines():
+        if not re.search(r"\bagent", line, re.I):   # „Agent robi wcześniej `…`” is not a step of the owner
+            cmds += re.findall(r"`([^`]+)`", line)
+    text, errs = "\n".join(cmds), []
+    if AGENT_PVE_OP.search(text):
+        errs.append("Kroki has `ssh pve-op …`, which an agent can run itself: run it from CT 103 or CT 104")
+    if AGENT_ACCOUNT.search(text) and not OWNER_INPUT.search(text):
+        errs.append("Kroki enters an agent account (claude in CT 103, dev in CT 104) without a secret or a login: "
+                    "an agent can run it over `ssh ct103-orca` or `ssh ct104-orca`")
+    return errs
+
+
 def cmd_check(a):
     body = sys.stdin.read() if a.file == "-" else Path(a.file).read_text()
     errs = lint_body(body.strip())
+    errs += agent_commands(body.strip())
     errs += merge_ask_problems(body.strip())
     print("ok" if not errs else "\n".join(errs))
     return 1 if errs else 0

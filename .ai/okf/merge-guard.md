@@ -4,7 +4,7 @@ description: merge-guard, the PR dispatcher in CT 103 (target architecture after
 domain: agent-factory
 code_refs: [.ai/platform/engine/merge-guard/kod/**]
 docs: [.ai/platform/engine/merge-guard/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-31T17:12:46Z}
+generated: {by: claude-code/homelab, at: 2027-01-01T02:45:35Z}
 stale_after: "2027-03-01"
 ---
 # merge-guard (HOM-811 … HOM-888)
@@ -31,7 +31,7 @@ Related: [merge-guard-executor](merge-guard-executor.md) (actions, keys, merge, 
 - `main` protection (classic rule, owner, 2026-12-03): required status `merge-guard`, any source, `strict: false`, no admin bypass. Check without admin: `gh api repos/{owner}/{repo}/branches/main --jq '.protection.required_status_checks'`.
 - Snapshot: every tick that read the PR list rewrites `state.json` next to the log (rows with class, stage statuses, `unknown` streaks, rounds/`max_rounds`, action, `keys`, `mode` per row; top level `mode` live/shadow, `classes`, `merging`, `reporting`, `hold`).
 - Run: `python3 -m merge_guard [--once] [--interval S]` with the package's parent folder on `PYTHONPATH` (both units: `.ai/platform/engine/merge-guard/kod`). Env: `SHADOW_MODE`, `MERGE_GUARD_CHECK_KIND`, `MERGE_GUARD_UI_ENV_FILE` (env file path, tests), `MERGE_GUARD_LOG`, `MERGE_GUARD_INTERVAL` (≥ 30, default 60, HOM-861; the unit sets 60 too, HOM-885), `MERGE_GUARD_GH`, `MERGE_GUARD_ETAP2_DIR`, `MERGE_GUARD_USAGE`. Exit: 0 done (also on a code or class-rule change: systemd restarts), 2 bad usage, `SHADOW_MODE=0` or no gh, 3 a read failed (`--once`).
-- Unit `.ai/platform/engine/merge-guard/kod/merge-guard.service` (CT 103, user `claude`, `KillMode=process`, `StateDirectory=merge-guard`, `EnvironmentFile=-/etc/default/merge-guard`, `MERGE_GUARD_INTERVAL=60` since HOM-885); no manifest, the owner installs unit changes. Code from worktree `main-ro`, which every `ct103-zadanie` timer moves to origin/main (`ct103-pojemnosc` every 5 min) and merge-guard fast-forwards itself right after each of its own merges (HOM-861, owner D4; executor card); the service restarts itself on a code change (after the next sleep). A class C PR the owner merges still waits for the timer.
+- Unit `.ai/platform/engine/merge-guard/kod/merge-guard.service` (CT 103, user `claude`, `KillMode=process`, `StateDirectory=merge-guard`, `EnvironmentFile=-/etc/default/merge-guard`, `MERGE_GUARD_INTERVAL=60` since HOM-885); unit changes: owner merge (class C), then pve-op component `merge-guard` (HOM-2248). Code from worktree `main-ro`, which every `ct103-zadanie` timer moves to origin/main (`ct103-pojemnosc` every 5 min) and merge-guard fast-forwards itself right after each of its own merges (HOM-861, owner D4; executor card); the service restarts itself on a code change (after the next sleep). A class C PR the owner merges still waits for the timer.
 - Smoke: stack `merge-guard` in `.ai/platform/services/smoke/kod/smoke.py` (`usluga_lokalna`): `merge-guard.service`, `merge-guard-ui.service`, `merge-guard-rundy.service`; no unit file = SKIP, installed and not active = FAIL.
 - Label cleanup (HOM-816, one-time, owner): `merge_guard/cleanup_labels.py [--dry-run | --apply]` deletes GitHub labels `obszar:*`; exit 0 done, 1 a label left, 2 usage/no gh, 3 list not read; nothing imports it (test).
 - The PR's issue (HOM-1947) is `Closes HOM-n` of the body, the first `HOM-n` of the title (then body) only without it; the reviewers get that issue's text.

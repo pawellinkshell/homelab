@@ -1,6 +1,0 @@
-policy:
-  none: 'the guest itself (Docker Engine, account claude, ssh, panel-300x firewall units) is set up as root from pve; the stacks on it are separate units that pve-op deploys'
-  deployed_by: 'by hand over lane 3 (owner-approved ssh pve-ask): utworz-ct.sh once, later single files with pct push; firewall units by the owner'
-smoke:
-  stack: krytyczne
-rollback: .ai/infra/compute/krytyczne/kod/README.md
