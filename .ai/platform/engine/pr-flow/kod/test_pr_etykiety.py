@@ -450,6 +450,15 @@ class NeverInstalled(unittest.TestCase):  # HOM-1379
         pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": "do-wdrożenia"}]}
         self.assertEqual(pe.desired(pr, [f(path)], [], []).get("wdrozenie", {"do-wdrożenia"}), set())
 
+    def test_tokeny_claude_run_from_the_checkout_does_not_hold_the_label(self):  # HOM-2262 A1
+        d = ".ai/platform/services/vaultwarden/kod/"  # ct103-zadanie@tokeny-claude runs main-ro's copy
+        self.assertTrue((HERE.parents[4] / d / "tokeny-claude").is_file())
+        pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": "do-wdrożenia"}]}
+        ok = {"components": [{"name": "tokens", "state": "ok"}, {"name": "vaultwarden", "state": "ok"}]}
+        for installed in (".ai/platform/engine/tokens/kod/task-cost", d + "vaultwarden-db-backup"):
+            got = pe.desired(pr, [f(installed), f(d + "tokeny-claude")], [], [], drift=ok)
+            self.assertEqual(got["wdrozenie"], {"wdrożone"}, installed)
+
     def test_reconcile_drops_the_label_of_units_with_nothing_installed(self):  # HOM-2216 A1
         e = ".ai/platform/engine/"
         repo = [e + x for x in ("checks/kod/check_skills.py", "claude-code/kod/zdalne.json",
