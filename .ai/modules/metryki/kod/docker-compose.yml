@@ -102,7 +102,7 @@ services:
   # kontenerów CT 101, nic nie aktualizuje. hoststats w CT 109 czyta http://192.168.51.12:8190/api/containers
   # (HOSTSTATS_WUD_TOKEN w .env stosu homepage). Konto administratora w wud.env (600, wzór wud.env.example).
   wud:
-    image: getwud/wud:9.10.1@sha256:423d51dc9d6c6ee063bcf19756e5d7b844cfd8ba7e3ac276092a0fac23ff0252
+    image: getwud/wud:9.12.0@sha256:f2f3d2e14b6e9b69ba372a64c99076d5a927ba8e6bc2f4d4cbcc936ed3200f48
     container_name: wud
     restart: unless-stopped
     mem_limit: 256m
