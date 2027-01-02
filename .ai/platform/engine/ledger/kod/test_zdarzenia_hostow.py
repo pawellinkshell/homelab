@@ -258,7 +258,7 @@ class Alarm(unittest.TestCase):
         self.assertEqual(self.linear, ["2026-12-31", self.NOC])
 
     def test_plug_state_from_ha(self):
-        """The real reader, over a fake ha-admin: exact entity only, missing entity = failure."""
+        """The real reader, over a fake ha-admin: exact entity only; missing = (None, None)."""
         states = [{"entity_id": zh.GNIAZDKO + "_moc", "state": "1", "last_changed": "x"},
                   {"entity_id": zh.GNIAZDKO, "state": "unavailable",
                    "last_changed": "2026-12-31T18:33:26.910608+00:00"}]
@@ -268,8 +268,19 @@ class Alarm(unittest.TestCase):
             state, since = GNIAZDKO_FN()
             self.assertEqual((state, since.replace(microsecond=0)), ("unavailable", self.ZANIK))
             states.pop()
+            self.assertEqual(GNIAZDKO_FN(), (None, None))
+
+            def down(cmd):
+                raise ha.Error("HTTP 502")
+            ha.call = down
             with self.assertRaises(zh.Fail):
                 GNIAZDKO_FN()
+
+    def test_plug_unknown_to_ha_is_told_once(self):
+        self.plug = (None, None)
+        self.cykl(self.at(0, 18))
+        self.cykl(self.at(0, 18, 15))
+        self.assertEqual(len(self.sent), 1)
 
     def test_plug_is_the_one_the_gate_switches(self):
         ha = load("ha_admin_gate", REPO / ".ai/platform/engine/bramka/kod/ha_admin.py")

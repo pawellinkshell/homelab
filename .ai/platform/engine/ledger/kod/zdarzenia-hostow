@@ -21,14 +21,19 @@ missing step = INVARIANT_VIOLATED rule `noc-kompletna`, a step with an error = r
 Bug, Obszar/backup); while it is open, later nights are added to it as comments.
 Nights before the first backup event in the ledger are not judged (recording not started).
 
+Phone notices (HOM-2267), only from `cykl`, over the HA webhook of pr-powiadomienia, each key sent
+once and retried until the send works: a bad night after 07:30 (independent of Linear), and from
+18:00 the plug of the backup host's power strip when HA has had it `unavailable` for 45 min or
+does not know it. A plug that is `off` is the normal state between the backup windows.
+
     zdarzenia-hostow wdrozenia [--dry-run]     # import pve-op deploys
     zdarzenia-hostow kopie [--dry-run]         # import backup steps
     zdarzenia-hostow orca [--dry-run]          # import Orca runs (HOM-809)
     zdarzenia-hostow noc [YYYY-MM-DD] [--dry-run]   # judge a night (default: today)
-    zdarzenia-hostow cykl                      # all imports, yesterday's night, after 07:30 today's
+    zdarzenia-hostow cykl [--dry-run]          # all imports, plug, yesterday's night, after 07:30 today's
     # schedule: timer ct103-zdarzenia-hostow, every 15 min (component claude, HOM-418)
 
-Exit codes: 0 ok, 1 invariant violated (noc), 2 usage, 3 source or ledger error.
+Exit codes: 0 ok, 1 invariant violated (noc), 2 usage, 3 source, ledger or phone notice error.
 """
 import argparse
 import datetime as dt
@@ -61,6 +66,12 @@ CHECK_AT = dt.time(7, 30)  # after vzdump-check 06:00 and the offsite start 05:0
 STAN = Path(os.environ.get("ZDARZENIA_HOSTOW_STAN",
                            os.path.expanduser("~/.local/state/homelab/zdarzenia-hostow.json")))
 LABELS = ["Bug", "Obszar/backup"]
+GNIAZDKO = "switch.aqara_power_plug_h2_eu_2"  # power strip of the backup host
+GNIAZDKO_OD = dt.time(18, 0)  # before the 20:40 wake; till midnight, so a later fault is told before 01:00
+# Matter can take over 30 min to bring the plug back; 60 would miss the 31.12 fault (19:33) at 20:30
+GNIAZDKO_PROG = dt.timedelta(minutes=45)
+ALARM_URL = ("https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/ledger/kod/"
+             "README.md#alarmy-na-telefon-hom-2267")
 STAMP_RE = re.compile(r"/(\d{8}-\d{6})-[0-9a-f]{7}$")
 
 
@@ -436,17 +447,106 @@ def cmd_noc(a, events):
     return 1
 
 
+# --- phone notices (HOM-2267) --------------------------------------------------------------
+def teraz():
+    return dt.datetime.now().astimezone()
+
+
+def _modul(name, path):
+    loader = importlib.machinery.SourceFileLoader(name, str(KOD / path))
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
+    loader.exec_module(mod)
+    return mod
+
+
+def wyslij(payload):
+    """None when sent, else the error text."""
+    pow_ = _modul("pr_pow", ".ai/platform/engine/pr-flow/kod/pr-powiadomienia")
+    url, err = pow_.webhook_url()
+    return err or pow_.send(url, payload)
+
+
+def alarm(key, title, message, dry):
+    """One phone notice per key; the key is saved only after a successful send."""
+    payload = {"title": title, "message": message, "url": ALARM_URL}
+    if dry:
+        print("[telefon] %s" % json.dumps(payload, ensure_ascii=False))
+        return
+    plik = STAN.with_name("zdarzenia-hostow-alarmy.json")  # apart from STAN, which notify() overwrites
+    try:
+        sent = json.loads(plik.read_text())
+    except (OSError, ValueError):
+        sent = []
+    if key in sent:
+        return
+    err = wyslij(payload)
+    if err:
+        raise Fail("telefon %s: %s" % (key, err))
+    plik.parent.mkdir(parents=True, exist_ok=True)
+    plik.write_text(json.dumps((sent + [key])[-50:]) + "\n")
+    print("telefon: wysłano %s" % key)
+
+
+def gniazdko():
+    """(state, since when) of the plug in HA; (None, None) when HA does not know it."""
+    ha = _modul("ha_admin_cli", ".ai/platform/engine/bramka/kod/ha-admin")
+    try:
+        for s in ha.call({"type": "get_states"}):
+            if s["entity_id"] == GNIAZDKO:
+                return s["state"], dt.datetime.fromisoformat(s["last_changed"].replace("Z", "+00:00"))
+    except (ha.Error, KeyError, TypeError, ValueError) as e:
+        raise Fail("gniazdko %s: %s" % (GNIAZDKO, e))
+    return None, None
+
+
+def alarm_gniazdka(now, dry):
+    if now.time() < GNIAZDKO_OD:
+        return
+    state, since = gniazdko()
+    if state is None:
+        opis = "Home Assistant nie zna gniazdka %s." % GNIAZDKO
+    elif state == "unavailable" and now - since >= GNIAZDKO_PROG:
+        opis = "Gniazdko listwy nie odpowiada od %s." % since.astimezone(now.tzinfo).strftime("%d.%m %H:%M")
+    else:
+        return
+    alarm("gniazdko:%s" % now.date(), "🔌 Gniazdko ASUS-a bez łączności",
+          opis + " Bez niego ASUS może nie wstać na nocną kopię.", dry)
+
+
+def alarm_nocy(noc, events, dry):
+    v = zd.night(events, noc)
+    opis = ["%s: %s." % (label, ", ".join(steps))
+            for label, steps in (("Brak kroków", v["brak"]), ("Kroki z błędem", v["bledy"])) if steps]
+    alarm("noc:%s" % noc, "💾 Nocna kopia %s: problem" % noc, " ".join(opis), dry)
+
+
 def cmd_cykl(a, events):
     rc = 0
+    now = teraz()
+    kopie_ok = True
     for fn in (cmd_wdrozenia, cmd_kopie, cmd_orca):
         try:
             fn(a, events)
         except Fail as e:
             print("zdarzenia-hostow: %s" % e, file=sys.stderr)
             rc = 3
-    for noc in nights_to_judge(dt.datetime.now()):
+            kopie_ok = kopie_ok and fn is not cmd_kopie
+    try:
+        alarm_gniazdka(now, a.dry_run)
+    except Fail as e:
+        print("zdarzenia-hostow: %s" % e, file=sys.stderr)
+        rc = 3
+    for noc in nights_to_judge(now):
         a.noc = noc
-        rc = max(rc, cmd_noc(a, events))
+        zla = cmd_noc(a, events)
+        rc = max(rc, zla)
+        # steps not read in this run = unknown, not missing; the next run tells
+        if zla and kopie_ok and now.time() >= CHECK_AT:
+            try:
+                alarm_nocy(noc, events, a.dry_run)
+            except Fail as e:
+                print("zdarzenia-hostow: %s" % e, file=sys.stderr)
+                rc = 3
     return rc
 
 
