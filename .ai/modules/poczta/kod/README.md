@@ -451,7 +451,7 @@ mkdir -p /mnt/crucial/poczta /opt/poczta/sekrety/odsiew /opt/poczta/stan && chmo
 cd /opt/poczta && docker compose build --pull && docker compose up -d
 ```
 
-Po zmianie `Dockerfile` (np. nowa wersja Claude Code, HOM-224) `app-deploy` sam buduje obraz (`"build": ["poczta"]` w manifeście, [HOM-1349](https://linear.app/pawel-linkshell-homelab/issue/HOM-1349)), a `up -d` odtwarza kontenery `poczta` i `odsiew`, które go używają.
+Po zmianie `Dockerfile` (np. nowa wersja Claude Code, HOM-224) uruchom `python3 .ai/platform/services/smoke/kod/wdroz.py poczta`, nie samo `app-deploy`, które pomija zrzut bazy webmaila. Obraz buduje się sam (`"build": ["poczta"]` w manifeście, [HOM-1349](https://linear.app/pawel-linkshell-homelab/issue/HOM-1349)), a `up -d` odtwarza kontenery `poczta` i `odsiew`, które go używają.
 
 Katalog `/opt/poczta` i skrypt konfiguracji zakłada root: `/opt` w CT 101 należy do roota. Skrypt uruchamia właściciel jako root, więc leży w katalogu roota (`/usr/local/sbin/poczta-konfiguruj`), a nie w `/opt/poczta`, gdzie agent (uid 1000) mógłby go podmienić. Agent robi to z hosta `pve` (przełącznik `claude-gate`):
 
